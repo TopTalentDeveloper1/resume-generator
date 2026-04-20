@@ -26,6 +26,7 @@ import {
 } from 'docx'
 import { useAuth } from '../hooks/useAuth'
 import LoadingSpinner from '../components/LoadingSpinner'
+import { CustomSelect } from '../components/CustomSelect'
 import toast from 'react-hot-toast'
 import { supabase } from '../lib/supabaseClient'
 import { insertAppliedJob } from '../lib/supabase/repositories'
@@ -1470,55 +1471,48 @@ export default function ResumeBuilder() {
             </label>
             <label className="text-xs font-medium text-slate-300">
               Resume style
-              <select
+              <CustomSelect
+                className="mt-2"
                 value={resumeStyleId}
-                onChange={(event) => setResumeStyleId(getResumeTheme(event.target.value).id)}
-                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
-              >
-                {Object.values(RESUME_THEMES).map((theme) => (
-                  <option key={theme.id} value={theme.id}>
-                    {theme.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => setResumeStyleId(getResumeTheme(next).id)}
+                options={Object.values(RESUME_THEMES).map((theme) => ({
+                  value: theme.id,
+                  label: theme.label,
+                }))}
+              />
               <span className="mt-1 block font-normal text-slate-500">
                 Used for both DOCX and PDF downloads. Saved per user in this browser.
               </span>
             </label>
             <label className="text-xs font-medium text-slate-300">
               Header layout
-              <select
+              <CustomSelect
+                className="mt-2"
                 value={resumeHeaderLayoutId}
-                onChange={(event) => setResumeHeaderLayoutId(getResumeHeaderLayout(event.target.value))}
-                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
-              >
-                {Object.values(RESUME_HEADER_LAYOUTS).map((layout) => (
-                  <option key={layout.id} value={layout.id}>
-                    {layout.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(next) => setResumeHeaderLayoutId(getResumeHeaderLayout(next))}
+                options={Object.values(RESUME_HEADER_LAYOUTS).map((layout) => ({
+                  value: layout.id,
+                  label: layout.label,
+                }))}
+              />
               <span className="mt-1 block font-normal text-slate-500">
                 Controls alignment/arrangement of name + contact info. Saved per user in this browser.
               </span>
             </label>
             <label className="text-xs font-medium text-slate-300 md:col-span-2">
               Resume prompt focus
-              <select
+              <CustomSelect
+                className="mt-2"
                 value={resumeJobType}
-                onChange={(event) => {
-                  const next = event.target.value
+                onChange={(next) => {
                   setResumeJobType(isResumeJobTypeId(next) ? next : 'default')
                   markUnsaved()
                 }}
-                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
-              >
-                {RESUME_JOB_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                options={RESUME_JOB_TYPE_OPTIONS.map((opt) => ({
+                  value: opt.id,
+                  label: opt.label,
+                }))}
+              />
               <span className="mt-1 block font-normal text-slate-500">
                 Default keeps the original general prompt. Select Custom prompt to enable manual custom AI instructions.
               </span>
