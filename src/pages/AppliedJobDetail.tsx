@@ -142,7 +142,7 @@ export default function AppliedJobDetail() {
         ) : !entry ? (
           <p className="text-xs text-slate-400">Application not found.</p>
         ) : (
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-semibold text-white">
@@ -161,20 +161,21 @@ export default function AppliedJobDetail() {
               )}
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-4">
-              <p className="text-xs font-semibold text-white">Application status</p>
+            <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-4" role="group" aria-labelledby="application-status-heading">
+              <p id="application-status-heading" className="text-xs font-semibold text-white">
+                Application status
+              </p>
               <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                <label className="block min-w-0 flex-1 text-xs font-medium text-slate-300">
-                  Status
+                <div className="min-w-0 flex-1">
                   <CustomSelect
-                    className="mt-2"
+                    className="mt-0"
                     value={statusDraft}
                     onChange={(next) =>
                       setStatusDraft(isSelectableApplicationStatus(next) ? next : entry.status)
                     }
                     options={APPLICATION_STATUS_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
                   />
-                </label>
+                </div>
                 <button
                   type="button"
                   onClick={() => void handleSaveStatus()}
@@ -229,25 +230,40 @@ export default function AppliedJobDetail() {
               </div>
             )}
 
-            <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-xs text-slate-300">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                  <FiBriefcase className="text-indigo-200" /> Job description
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-xs text-slate-300">
+              <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-white">
+                  <FiBriefcase className="shrink-0 text-indigo-200" /> Job description
                 </div>
                 <button
                   type="button"
                   onClick={() => handleCopyJD(entry.job_description)}
-                  className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200"
+                  aria-label={
+                    copyStatus === 'copied'
+                      ? 'Copied to clipboard'
+                      : copyStatus === 'error'
+                        ? 'Copy failed'
+                        : 'Copy job description'
+                  }
+                  title={
+                    copyStatus === 'copied'
+                      ? 'Copied'
+                      : copyStatus === 'error'
+                        ? 'Copy failed'
+                        : 'Copy job description'
+                  }
+                  className={`inline-flex shrink-0 rounded-full border border-white/10 p-2.5 text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200 ${
+                    copyStatus === 'copied'
+                      ? 'border-emerald-500/40 text-emerald-200'
+                      : copyStatus === 'error'
+                        ? 'border-rose-500/40 text-rose-200'
+                        : ''
+                  }`}
                 >
-                  <FiCopy />
-                  {copyStatus === 'copied'
-                    ? 'Copied'
-                    : copyStatus === 'error'
-                      ? 'Copy failed'
-                      : 'Copy JD'}
+                  <FiCopy className="text-base" aria-hidden />
                 </button>
               </div>
-              <p className="whitespace-pre-wrap leading-relaxed text-slate-200">
+              <p className="min-w-0 whitespace-pre-wrap break-words leading-relaxed text-slate-200 [overflow-wrap:anywhere]">
                 {entry.job_description}
               </p>
             </div>
