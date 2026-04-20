@@ -43,7 +43,7 @@ export default function Navbar() {
   const isPending = !profile.approved_status && !isAdmin
   const isHomeActive = location.pathname === '/' || location.pathname === '/pending'
   return (
-    <nav className="sticky top-0 z-20 border-b border-white/10 bg-slate-950/70 backdrop-blur">
+    <nav className="fixed top-0 left-0 right-0 z-20 border-b border-white/10 bg-slate-950/70 backdrop-blur">
       <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-3">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/40">
