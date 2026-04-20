@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../database.types'
-import type { Company, Education, Profile } from '../../types'
+import type { ApplicationStatus, Company, Education, Profile } from '../../types'
 
 export type Supabase = SupabaseClient<Database>
 
@@ -116,6 +116,8 @@ export async function fetchAppliedJobsPage(
     profileId: string | undefined
     isAdmin: boolean
     search: string
+    /** When set, restrict to this `applied_jobs.status` enum value */
+    statusFilter?: string | null
   },
 ) {
   const term = sanitizeSearchForOrFilter(opts.search)
@@ -153,6 +155,11 @@ export async function fetchAppliedJobsPage(
 
   if (!opts.isAdmin) {
     query = query.eq('profile_id', opts.profileId ?? '')
+  }
+
+  const status = opts.statusFilter?.trim()
+  if (status) {
+    query = query.eq('status', status as ApplicationStatus)
   }
 
   if (term) {

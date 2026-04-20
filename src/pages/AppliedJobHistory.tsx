@@ -1,11 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
-import { FiExternalLink, FiFileText, FiSearch, FiUser } from 'react-icons/fi'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { FiExternalLink, FiFileText, FiFilter, FiSearch, FiUser } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import { fetchAppliedJobsPage } from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
 import type { AppliedJob } from '../types'
-import { applicationStatusLabel, applicationStatusPillClass } from '../lib/applicationStatus'
+import {
+  APPLICATION_STATUS_OPTIONS,
+  applicationStatusLabel,
+  applicationStatusPillClass,
+} from '../lib/applicationStatus'
+import { CustomSelect } from '../components/CustomSelect'
 import LoadingSpinner from '../components/LoadingSpinner'
 import toast from 'react-hot-toast'
 
@@ -35,11 +40,20 @@ export default function AppliedJobHistory() {
   const { profile } = useAuth()
   const [entries, setEntries] = useState<AppliedJobRow[]>([])
   const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [totalCount, setTotalCount] = useState(0)
+
+  const statusSelectOptions = useMemo(
+    () => [
+      { value: '', label: 'All statuses' },
+      ...APPLICATION_STATUS_OPTIONS.map((o) => ({ value: o.id, label: o.label })),
+    ],
+    [],
+  )
 
   const fetchEntries = useCallback(async () => {
     setLoading(true)
@@ -53,6 +67,7 @@ export default function AppliedJobHistory() {
       profileId: profile?.id,
       isAdmin: profile?.role === 'admin',
       search: term,
+      statusFilter: statusFilter.trim() || null,
     })
     if (fetchError) {
       setError(fetchError.message)
@@ -71,7 +86,7 @@ export default function AppliedJobHistory() {
       setTotalCount(count ?? 0)
     }
     setLoading(false)
-  }, [page, pageSize, profile?.id, profile?.role, search])
+  }, [page, pageSize, profile?.id, profile?.role, search, statusFilter])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -92,6 +107,11 @@ export default function AppliedJobHistory() {
     setPage(1)
   }
 
+  const handleStatusFilterChange = (value: string) => {
+    setStatusFilter(value)
+    setPage(1)
+  }
+
   return (
     <div className="mx-auto w-full max-w-6xl px-6 py-10">
       <div className="mb-6">
@@ -105,14 +125,27 @@ export default function AppliedJobHistory() {
       </div>
 
       <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur">
-        <div className="mb-4 flex w-full max-w-2xl items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/60 px-3 py-2">
-          <FiSearch className="shrink-0 text-slate-400" />
-          <input
-            value={search}
-            onChange={handleSearchChange}
-            placeholder="Search save name, company, job, JD, or user (name, email, phone, …)"
-            className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 focus:outline-none"
-          />
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
+          <div className="flex w-full max-w-2xl flex-1 items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/60 px-3 py-2">
+            <FiSearch className="shrink-0 text-slate-400" />
+            <input
+              value={search}
+              onChange={handleSearchChange}
+              placeholder="Search save name, company, job, JD, or user (name, email, phone, …)"
+              className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 focus:outline-none"
+            />
+          </div>
+          <div className="w-full shrink-0 sm:w-64">
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <FiFilter className="text-slate-500" aria-hidden />
+              Status
+            </div>
+            <CustomSelect
+              value={statusFilter}
+              onChange={handleStatusFilterChange}
+              options={statusSelectOptions}
+            />
+          </div>
         </div>
         {loading ? (
           <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -124,7 +157,7 @@ export default function AppliedJobHistory() {
             {error && <p className="text-xs text-rose-400">{error}</p>}
             {entries.length === 0 ? (
               <p className="text-xs text-slate-400">
-                {!search.trim() && totalCount === 0
+                {!search.trim() && !statusFilter.trim() && totalCount === 0
                   ? 'No applied jobs saved yet.'
                   : 'No matching applications found.'}
               </p>
