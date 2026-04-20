@@ -52,7 +52,7 @@ export function CustomSelect({ value, onChange, options, disabled, className }: 
       {open && !disabled && (
         <div
           role="listbox"
-          className="absolute z-20 mt-2 max-h-64 w-full overflow-y-auto rounded-2xl border border-white/10 bg-slate-950/95 p-1 shadow-soft backdrop-blur app-scrollbar"
+          className="absolute left-0 right-0 z-[100] mt-2 max-h-64 overflow-y-auto rounded-2xl border border-white/15 bg-slate-900 p-1 shadow-2xl ring-1 ring-black/40 app-scrollbar"
         >
           {options.map((option) => (
             <button

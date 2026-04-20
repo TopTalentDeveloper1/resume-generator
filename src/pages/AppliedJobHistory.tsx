@@ -114,29 +114,41 @@ export default function AppliedJobHistory() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-6 py-10">
-      <div className="mb-6">
-        <div>
-          <p className="text-xs font-semibold text-indigo-300">Applied job history</p>
-          <h1 className="text-2xl font-semibold text-white">Applications tracker</h1>
-          <p className="mt-2 text-xs text-slate-400">
-            Review saved applications by save name, company, job description, and (for admins) applicant profile.
-          </p>
-        </div>
-      </div>
+      <header className="mb-6">
+        <p className="text-xs font-semibold text-indigo-300">Applied job history</p>
+        <h1 className="text-2xl font-semibold text-white">Applications tracker</h1>
+        <p className="mt-2 max-w-2xl text-sm text-slate-400">
+          Review saved applications by save name, company, job description, and (for admins) applicant profile.
+        </p>
+      </header>
 
-      <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur">
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:gap-4">
-          <div className="flex w-full max-w-2xl flex-1 items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/60 px-3 py-2">
-            <FiSearch className="shrink-0 text-slate-400" />
-            <input
-              value={search}
-              onChange={handleSearchChange}
-              placeholder="Search save name, company, job, JD, or user (name, email, phone, …)"
-              className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 focus:outline-none"
-            />
+      <section
+        className="relative z-10 mb-5 rounded-2xl border border-white/10 bg-slate-950/55 p-4 shadow-sm backdrop-blur sm:p-5"
+        aria-label="Search and filter applications"
+      >
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:gap-5">
+          <div className="min-w-0 flex-1">
+            <label
+              htmlFor="applied-tracker-search"
+              className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-300"
+            >
+              <FiSearch className="text-slate-500" aria-hidden />
+              Search
+            </label>
+            <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/70 px-3 py-2.5 transition focus-within:border-indigo-400/40 focus-within:ring-1 focus-within:ring-indigo-400/20">
+              <FiSearch className="shrink-0 text-slate-500" aria-hidden />
+              <input
+                id="applied-tracker-search"
+                value={search}
+                onChange={handleSearchChange}
+                placeholder="Save name, company, job title, description, or user…"
+                autoComplete="off"
+                className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
+              />
+            </div>
           </div>
-          <div className="w-full shrink-0 sm:w-64">
-            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="w-full shrink-0 lg:max-w-xs lg:flex-initial">
+            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-300">
               <FiFilter className="text-slate-500" aria-hidden />
               Status
             </div>
@@ -147,6 +159,13 @@ export default function AppliedJobHistory() {
             />
           </div>
         </div>
+      </section>
+
+      <div
+        className="relative isolate z-0 rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur"
+        role="region"
+        aria-label="Application results"
+      >
         {loading ? (
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <LoadingSpinner label="Loading applications" className="border-slate-400/40 border-t-slate-400" />
