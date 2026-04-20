@@ -77,8 +77,7 @@ type ResumeDraft = {
 }
 
 type SavedFiles = {
-  resume: string
-  coverLetter: string
+  folderName: string
 }
 
 const formatMonth = (value?: string | null) => {
@@ -211,8 +210,7 @@ const buildFileNames = (
   const companySlug = sanitizeFilePart(companyName ?? '', 'company')
   const baseName = `${fullNameSlug}_${roleSlug}_${companySlug}`
   return {
-    resume: `${baseName}_resume.docx`,
-    coverLetter: `${baseName}_cover-letter.txt`,
+    folderName: baseName,
   }
 }
 
@@ -836,11 +834,10 @@ export default function ResumeBuilder() {
     const fileNames = buildFileNames(profile, resolvedCompanyName, resolvedJobTitle)
     const { error: insertError } = await insertAppliedJob(supabase, {
       profile_id: profile.id,
+      folder_name: fileNames.folderName,
       company_name: resolvedCompanyName || null,
       job_title: resolvedJobTitle || null,
       job_description: notes.trim(),
-      resume_name: fileNames.resume,
-      cover_letter_name: fileNames.coverLetter,
       skills: draft.skills,
     })
 
@@ -851,7 +848,7 @@ export default function ResumeBuilder() {
       return
     }
 
-    // filenames persisted to DB via resume_name / cover_letter_name; no local savedFiles state
+    // Applied job saved to DB; download uses folder_name subfolder and fixed filenames.
     setIsSaved(true)
     setIsSaving(false)
   }

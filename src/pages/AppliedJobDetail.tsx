@@ -16,15 +16,6 @@ type AppliedJobRow = AppliedJob & {
   } | null
 }
 
-const inferFolderNameFromResumeName = (resumeName?: string | null) => {
-  const value = (resumeName ?? '').trim()
-  if (!value) return ''
-  const match = value.match(/^(.*)_resume\.docx$/i)
-  if (match?.[1]) return match[1]
-  const withoutExt = value.replace(/\.[a-z0-9]+$/i, '')
-  return withoutExt.replace(/_resume$/i, '')
-}
-
 const formatDate = (value?: string | null) => {
   if (!value) return ''
   const parsed = new Date(value)
@@ -136,7 +127,7 @@ export default function AppliedJobDetail() {
                 <FiFileText className="text-indigo-200" />
                 <span className="font-semibold">Folder:</span>
                 <span className="text-slate-100">
-                  {inferFolderNameFromResumeName(entry.resume_name) || entry.resume_name}
+                  {entry.folder_name}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">

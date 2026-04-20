@@ -19,17 +19,6 @@ type AppliedJobRow = AppliedJob & {
 const truncateFileName = (value: string, max = 48) =>
   value.length > max ? `${value.slice(0, max).trim()}…` : value
 
-const inferFolderNameFromResumeName = (resumeName?: string | null) => {
-  const value = (resumeName ?? '').trim()
-  if (!value) return ''
-  // Expected format from ResumeBuilder: `${baseName}_resume.docx` where baseName is also the folder name.
-  const match = value.match(/^(.*)_resume\.docx$/i)
-  if (match?.[1]) return match[1]
-  // Fallback for unexpected naming: strip extension then strip trailing "_resume" if present.
-  const withoutExt = value.replace(/\.[a-z0-9]+$/i, '')
-  return withoutExt.replace(/_resume$/i, '')
-}
-
 const formatDate = (value?: string | null) => {
   if (!value) return ''
   const parsed = new Date(value)
@@ -54,7 +43,7 @@ export default function AppliedJobHistory() {
   const fetchEntries = useCallback(async () => {
     setLoading(true)
     setError(null)
-  const from = (page - 1) * pageSize
+    const from = (page - 1) * pageSize
     const to = from + pageSize - 1
     const term = search.trim()
     const { data, error: fetchError, count } = await fetchAppliedJobsPage(supabase, {
@@ -104,26 +93,26 @@ export default function AppliedJobHistory() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-6 py-10">
-      <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="mb-6">
         <div>
           <p className="text-xs font-semibold text-indigo-300">Applied job history</p>
           <h1 className="text-2xl font-semibold text-white">Applications tracker</h1>
           <p className="mt-2 text-xs text-slate-400">
-            Review which resume and cover letter were used per job description.
+            Review saved applications by save name, company, job description, and (for admins) applicant profile.
           </p>
-        </div>
-        <div className="flex w-full max-w-md items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/60 px-3 py-2">
-          <FiSearch className="text-slate-400" />
-          <input
-            value={search}
-            onChange={handleSearchChange}
-            placeholder="Search by company, resume name, JD, or username"
-            className="w-full bg-transparent text-sm text-slate-100 focus:outline-none"
-          />
         </div>
       </div>
 
       <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur">
+        <div className="mb-4 flex w-full max-w-2xl items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/60 px-3 py-2">
+          <FiSearch className="shrink-0 text-slate-400" />
+          <input
+            value={search}
+            onChange={handleSearchChange}
+            placeholder="Search save name, company, job, JD, or user (name, email, phone, …)"
+            className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 focus:outline-none"
+          />
+        </div>
         {loading ? (
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <LoadingSpinner label="Loading applications" className="border-slate-400/40 border-t-slate-400" />
@@ -134,7 +123,7 @@ export default function AppliedJobHistory() {
             {error && <p className="text-xs text-rose-400">{error}</p>}
             {entries.length === 0 ? (
               <p className="text-xs text-slate-400">
-                {entries.length === 0
+                {!search.trim() && totalCount === 0
                   ? 'No applied jobs saved yet.'
                   : 'No matching applications found.'}
               </p>
@@ -144,8 +133,8 @@ export default function AppliedJobHistory() {
                   <table className="w-full border-separate border-spacing-y-2 text-left text-xs text-slate-200">
                     <thead className="text-[11px] uppercase text-slate-400">
                       <tr>
+                        <th className="px-3 py-2">Saved as</th>
                         <th className="px-3 py-2">Company</th>
-                        <th className="px-3 py-2">Folder</th>
                         {profile?.role === 'admin' && <th className="px-3 py-2">User</th>}
                         <th className="px-3 py-2 text-right">Action</th>
                       </tr>
@@ -155,23 +144,23 @@ export default function AppliedJobHistory() {
                         const userLabel = [entry.profiles?.first_name, entry.profiles?.last_name]
                           .filter(Boolean)
                           .join(' ')
-                        const folderName = inferFolderNameFromResumeName(entry.resume_name)
+                        const folderName = entry.folder_name
                         return (
                           <tr key={entry.id} className="rounded-2xl bg-slate-900/60">
+                            <td className="px-3 py-3 text-slate-300">
+                              <div className="flex items-center gap-2">
+                                <FiFileText className="text-indigo-200" />
+                                <span title={folderName}>
+                                  {truncateFileName(folderName)}
+                                </span>
+                              </div>
+                            </td>
                             <td className="px-3 py-3">
                               <div className="text-sm font-semibold text-white">
                                 {entry.company_name || 'Company'}
                               </div>
                               <div className="text-xs text-slate-400">
                                 Applied {formatDate(entry.created_at)}
-                              </div>
-                            </td>
-                            <td className="px-3 py-3 text-slate-300">
-                              <div className="flex items-center gap-2">
-                                <FiFileText className="text-indigo-200" />
-                                <span title={folderName || entry.resume_name}>
-                                  {truncateFileName(folderName || entry.resume_name)}
-                                </span>
                               </div>
                             </td>
                             {profile?.role === 'admin' && (

@@ -129,32 +129,29 @@ export interface Database {
         Row: {
           id: string
           profile_id: string
+          folder_name: string
           company_name: string | null
           job_title: string | null
           job_description: string
-          resume_name: string
-          cover_letter_name: string
           skills: string[]
           created_at: string
         }
         Insert: {
           id?: string
           profile_id: string
+          folder_name: string
           company_name?: string | null
           job_title?: string | null
           job_description: string
-          resume_name: string
-          cover_letter_name: string
           skills?: string[]
         }
         Update: {
           id?: string
           profile_id?: string
+          folder_name?: string
           company_name?: string | null
           job_title?: string | null
           job_description?: string
-          resume_name?: string
-          cover_letter_name?: string
           skills?: string[]
           created_at?: string
         }

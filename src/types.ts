@@ -43,11 +43,10 @@ export type Education = {
 export type AppliedJob = {
   id: string
   profile_id: string
+  folder_name: string
   company_name?: string | null
   job_title?: string | null
   job_description: string
-  resume_name: string
-  cover_letter_name: string
   skills?: string[] | null
   created_at?: string | null
 }

@@ -14,7 +14,7 @@ const educationColumns =
   'id, profile_id, school_name, degree, field_of_study, start_date, end_date, is_current, location' as const
 
 export const appliedJobsWithProfileSelect =
-  'id, profile_id, company_name, job_title, job_description, resume_name, cover_letter_name, skills, created_at, profiles(first_name,last_name,email)' as const
+  'id, profile_id, folder_name, company_name, job_title, job_description, skills, created_at, profiles(first_name,last_name,email)' as const
 
 export async function fetchProfileByUserId(client: Supabase, userId: string) {
   return client.from('profiles').select(profileColumns).eq('id', userId).maybeSingle()
@@ -98,6 +98,16 @@ export async function insertAppliedJob(
   return client.from('applied_jobs').insert(row)
 }
 
+const sanitizeSearchForOrFilter = (value: string) =>
+  value
+    .trim()
+    // PostgREST `or` uses commas as separators; strip chars that can break filter parsing.
+    .replace(/[(),]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const MAX_PROFILE_IDS_IN_SEARCH = 150
+
 export async function fetchAppliedJobsPage(
   client: Supabase,
   opts: {
@@ -108,6 +118,33 @@ export async function fetchAppliedJobsPage(
     search: string
   },
 ) {
+  const term = sanitizeSearchForOrFilter(opts.search)
+
+  let profileIdsMatchingSearch: string[] = []
+  if (term) {
+    const pattern = `%${term}%`
+    const profileOrFilters = [
+      `first_name.ilike.${pattern}`,
+      `middle_name.ilike.${pattern}`,
+      `last_name.ilike.${pattern}`,
+      `email.ilike.${pattern}`,
+      `role_title.ilike.${pattern}`,
+      `location.ilike.${pattern}`,
+      `linkedin_url.ilike.${pattern}`,
+      `phone_number.ilike.${pattern}`,
+    ].join(',')
+
+    const { data: profileRows, error: profileError } = await client.from('profiles').select('id').or(profileOrFilters)
+
+    if (profileError) {
+      return { data: null, error: profileError, count: null } as const
+    }
+
+    profileIdsMatchingSearch = Array.from(
+      new Set((profileRows ?? []).map((row) => row.id).filter((id): id is string => Boolean(id))),
+    ).slice(0, MAX_PROFILE_IDS_IN_SEARCH)
+  }
+
   let query = client
     .from('applied_jobs')
     .select(appliedJobsWithProfileSelect, { count: 'exact' })
@@ -118,15 +155,17 @@ export async function fetchAppliedJobsPage(
     query = query.eq('profile_id', opts.profileId ?? '')
   }
 
-  const term = opts.search.trim()
   if (term) {
+    const pattern = `%${term}%`
     const filters = [
-      `company_name.ilike.%${term}%`,
-      `job_title.ilike.%${term}%`,
-      `job_description.ilike.%${term}%`,
-      `resume_name.ilike.%${term}%`,
-      `cover_letter_name.ilike.%${term}%`,
+      `company_name.ilike.${pattern}`,
+      `job_title.ilike.${pattern}`,
+      `job_description.ilike.${pattern}`,
+      `folder_name.ilike.${pattern}`,
     ]
+    if (profileIdsMatchingSearch.length > 0) {
+      filters.push(`profile_id.in.(${profileIdsMatchingSearch.join(',')})`)
+    }
     query = query.or(filters.join(','))
   }
 
