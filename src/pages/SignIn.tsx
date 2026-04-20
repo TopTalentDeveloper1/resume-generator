@@ -32,7 +32,8 @@ export default function SignIn() {
           <p className="text-xs font-semibold text-indigo-300">Welcome back</p>
           <h1 className="text-2xl font-semibold text-white">Sign in</h1>
           <p className="mt-2 text-xs text-slate-400">
-            Access your profile workspace and keep your resume details fresh.
+            Access your profile workspace and keep your resume details fresh. If you just registered,
+            confirm the email from Supabase first.
           </p>
         </div>
         <form className="space-y-3" onSubmit={handleSubmit}>

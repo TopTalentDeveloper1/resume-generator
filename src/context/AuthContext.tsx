@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
-import { AuthContext, type SignUpPayload } from './auth-context'
+import { AuthContext, type SignUpPayload, type SignUpResult } from './auth-context'
 import { supabase } from '../lib/supabaseClient'
+import * as db from '../lib/supabase/repositories'
 import type { Company, Education, Profile } from '../types'
+
+function authRedirectUrl() {
+  if (typeof window === 'undefined') return undefined
+  const fromEnv = import.meta.env.VITE_SITE_URL as string | undefined
+  if (fromEnv?.trim()) return fromEnv.replace(/\/$/, '')
+  return window.location.origin
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
@@ -25,11 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     lastUserIdRef.current = userId
 
-    const { data: profileData, error: profileError } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle()
+    const { data: profileData, error: profileError } = await db.fetchProfileByUserId(supabase, userId)
 
     if (profileError) {
       console.error(profileError)
@@ -38,26 +42,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!profileData) {
       const metadataRole = (user?.user_metadata?.role as string | undefined) ??
         (user?.app_metadata?.role as string | undefined)
-      const nextRole = metadataRole ?? 'user'
-      const { data: insertedProfile, error: insertError } = await supabase
-        .from('profiles')
-        .insert({
-          id: userId,
-          email: user?.email ?? '',
-          first_name: null,
-          middle_name: null,
-          last_name: null,
-          role_title: null,
-          location: null,
-          linkedin_url: null,
-          phone_number: null,
-          approved_status: nextRole === 'admin',
-          role: nextRole,
-        })
-        .select('*')
-        .single()
+      const nextRole = metadataRole === 'admin' ? 'admin' : 'user'
+      const { data: insertedProfile, error: insertError } = await db.insertProfile(supabase, {
+        id: userId,
+        email: user?.email ?? '',
+        first_name: null,
+        middle_name: null,
+        last_name: null,
+        role_title: null,
+        location: null,
+        linkedin_url: null,
+        phone_number: null,
+        approved_status: nextRole === 'admin',
+        role: nextRole,
+      })
 
-      if (insertError) {
+      if (insertError || !insertedProfile) {
         console.error(insertError)
         setProfile(null)
         setCompanies([])
@@ -65,26 +65,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      setProfile(insertedProfile as Profile)
+      setProfile(db.mapProfileRowToApp(insertedProfile))
     } else {
-      setProfile(profileData as Profile)
+      setProfile(db.mapProfileRowToApp(profileData))
     }
 
-    const { data: companyData } = await supabase
-      .from('companies')
-      .select('*')
-      .eq('profile_id', userId)
-      .order('start_date', { ascending: false })
+    const { data: companyData } = await db.fetchCompaniesForProfile(supabase, userId)
+    setCompanies(db.mapCompaniesToApp(companyData))
 
-    setCompanies((companyData as Company[]) ?? [])
-
-    const { data: educationData } = await supabase
-      .from('educations')
-      .select('*')
-      .eq('profile_id', userId)
-      .order('start_date', { ascending: false })
-
-    setEducations((educationData as Education[]) ?? [])
+    const { data: educationData } = await db.fetchEducationsForProfile(supabase, userId)
+    setEducations(db.mapEducationsToApp(educationData))
   }, [])
 
   const refreshProfile = useCallback(async () => {
@@ -111,40 +101,79 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
-      return error.message
+      const code = 'code' in error ? String((error as { code?: string }).code ?? '') : ''
+      const msg = error.message ?? ''
+      if (
+        code === 'email_not_confirmed' ||
+        /email not confirmed|confirm your email|not verified|email_address_not_confirmed/i.test(
+          msg,
+        )
+      ) {
+        return 'Please confirm your email using the link we sent you, then sign in. You can resend the email from the sign-up page.'
+      }
+      return msg
     }
     return null
   }, [])
 
-  const signUp = useCallback(async (payload: SignUpPayload) => {
+  const resendSignupConfirmation = useCallback(async (email: string) => {
+    const redirectTo = authRedirectUrl()
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: redirectTo ? { emailRedirectTo: `${redirectTo}/` } : undefined,
+    })
+    if (error) {
+      const isRateLimited =
+        error.status === 429 ||
+        /rate limit|too many requests|429/i.test(error.message ?? '')
+      if (isRateLimited) {
+        return 'Too many requests. Please wait before resending.'
+      }
+      return error.message ?? 'Could not resend email.'
+    }
+    return null
+  }, [])
+
+  const signUp = useCallback(async (payload: SignUpPayload): Promise<SignUpResult> => {
+    const redirectTo = authRedirectUrl()
     const { data, error } = await supabase.auth.signUp({
       email: payload.email,
       password: payload.password,
+      options: {
+        emailRedirectTo: redirectTo ? `${redirectTo}/` : undefined,
+        data: {
+          first_name: payload.firstName,
+          middle_name: payload.middleName ?? undefined,
+          last_name: payload.lastName,
+          role_title: payload.roleTitle,
+          location: payload.location,
+          linkedin_url: payload.linkedinUrl ?? undefined,
+          phone_number: payload.phoneNumber ?? undefined,
+        },
+      },
     })
 
-    if (error || !data.user) {
-      return error?.message ?? 'Unable to sign up.'
+    if (error) {
+      const isRateLimited =
+        error.status === 429 ||
+        /rate limit|too many requests|429/i.test(error.message ?? '')
+      if (isRateLimited) {
+        return {
+          ok: false,
+          message:
+            'Too many sign-up attempts from this network. Please wait several minutes and try again.',
+        }
+      }
+      return { ok: false, message: error.message ?? 'Unable to sign up.' }
     }
 
-    const { error: profileError } = await supabase.from('profiles').insert({
-      id: data.user.id,
-      first_name: payload.firstName,
-      middle_name: payload.middleName ?? null,
-      last_name: payload.lastName,
-      email: payload.email,
-      role_title: payload.roleTitle,
-      location: payload.location,
-      linkedin_url: payload.linkedinUrl ?? null,
-      phone_number: payload.phoneNumber ?? null,
-      approved_status: false,
-      role: 'user',
-    })
-
-    if (profileError) {
-      return profileError.message
+    if (!data.user) {
+      return { ok: false, message: 'Unable to sign up.' }
     }
 
-    return null
+    const needsEmailConfirmation = data.session == null
+    return { ok: true, needsEmailConfirmation, email: payload.email.trim() }
   }, [])
 
   const signOut = useCallback(async () => {
@@ -176,10 +205,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (payload: Partial<Profile>) => {
       if (!session?.user?.id) return 'Missing active session.'
 
-      const { error } = await supabase
-        .from('profiles')
-        .update(payload)
-        .eq('id', session.user.id)
+      const { error } = await db.updateProfileFields(supabase, session.user.id, payload)
 
       if (error) return error.message
 
@@ -211,15 +237,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           profile_id: userId,
           start_date: toDateValue(company.start_date),
           end_date: company.is_current ? null : toDateValue(company.end_date),
+          is_current: company.is_current ?? false,
         }
 
         return normalizedCompany
       })
 
-      const { data: existingCompanies, error: existingError } = await supabase
-        .from('companies')
-        .select('id')
-        .eq('profile_id', userId)
+      const { data: existingCompanies, error: existingError } = await db.fetchCompanyIdsForProfile(
+        supabase,
+        userId,
+      )
 
       if (existingError) return existingError.message
 
@@ -233,17 +260,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .filter((id): id is string => Boolean(id))
       const removedIds = existingIds.filter((id) => !incomingIds.has(id))
 
-      const { error: upsertError } = await supabase
-        .from('companies')
-        .upsert(normalized, { onConflict: 'id' })
+      const { error: upsertError } = await db.upsertCompanies(supabase, normalized)
 
       if (upsertError) return upsertError.message
 
       if (removedIds.length > 0) {
-        const { error: deleteError } = await supabase
-          .from('companies')
-          .delete()
-          .in('id', removedIds)
+        const { error: deleteError } = await db.deleteCompaniesByIds(supabase, removedIds)
 
         if (deleteError) return deleteError.message
       }
@@ -276,12 +298,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile_id: userId,
         start_date: toDateValue(education.start_date),
         end_date: education.is_current ? null : toDateValue(education.end_date),
+        is_current: education.is_current ?? false,
       }))
 
-      const { data: existingEducations, error: existingError } = await supabase
-        .from('educations')
-        .select('id')
-        .eq('profile_id', userId)
+      const { data: existingEducations, error: existingError } = await db.fetchEducationIdsForProfile(
+        supabase,
+        userId,
+      )
 
       if (existingError) return existingError.message
 
@@ -295,17 +318,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .filter((id): id is string => Boolean(id))
       const removedIds = existingIds.filter((id) => !incomingIds.has(id))
 
-      const { error: upsertError } = await supabase
-        .from('educations')
-        .upsert(normalized, { onConflict: 'id' })
+      const { error: upsertError } = await db.upsertEducations(supabase, normalized)
 
       if (upsertError) return upsertError.message
 
       if (removedIds.length > 0) {
-        const { error: deleteError } = await supabase
-          .from('educations')
-          .delete()
-          .in('id', removedIds)
+        const { error: deleteError } = await db.deleteEducationsByIds(supabase, removedIds)
 
         if (deleteError) return deleteError.message
       }
@@ -325,6 +343,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       signIn,
       signUp,
+      resendSignupConfirmation,
       signOut,
       changePassword,
       refreshProfile,
@@ -340,6 +359,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       signIn,
       signUp,
+      resendSignupConfirmation,
       signOut,
       changePassword,
       refreshProfile,

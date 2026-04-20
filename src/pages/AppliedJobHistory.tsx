@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FiExternalLink, FiFileText, FiSearch, FiUser } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
+import { fetchAppliedJobsPage } from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
 import type { AppliedJob } from '../types'
 import LoadingSpinner from '../components/LoadingSpinner'
@@ -17,6 +18,17 @@ type AppliedJobRow = AppliedJob & {
 
 const truncateFileName = (value: string, max = 48) =>
   value.length > max ? `${value.slice(0, max).trim()}…` : value
+
+const inferFolderNameFromResumeName = (resumeName?: string | null) => {
+  const value = (resumeName ?? '').trim()
+  if (!value) return ''
+  // Expected format from ResumeBuilder: `${baseName}_resume.docx` where baseName is also the folder name.
+  const match = value.match(/^(.*)_resume\.docx$/i)
+  if (match?.[1]) return match[1]
+  // Fallback for unexpected naming: strip extension then strip trailing "_resume" if present.
+  const withoutExt = value.replace(/\.[a-z0-9]+$/i, '')
+  return withoutExt.replace(/_resume$/i, '')
+}
 
 const formatDate = (value?: string | null) => {
   if (!value) return ''
@@ -45,32 +57,13 @@ export default function AppliedJobHistory() {
   const from = (page - 1) * pageSize
     const to = from + pageSize - 1
     const term = search.trim()
-    let query = supabase
-      .from('applied_jobs')
-      .select(
-        'id, profile_id, company_name, job_title, job_description, resume_name, cover_letter_name, skills, created_at, profiles(first_name,last_name,email)',
-        { count: 'exact' },
-      )
-      .order('created_at', { ascending: false })
-      .range(from, to)
-
-    if (profile?.role !== 'admin') {
-      query = query.eq('profile_id', profile?.id ?? '')
-    }
-
-    if (term) {
-      const baseFilters = [
-        `company_name.ilike.%${term}%`,
-        `job_title.ilike.%${term}%`,
-        `job_description.ilike.%${term}%`,
-        `resume_name.ilike.%${term}%`,
-        `cover_letter_name.ilike.%${term}%`,
-      ]
-
-      query = query.or(baseFilters.join(','))
-    }
-
-    const { data, error: fetchError, count } = await query
+    const { data, error: fetchError, count } = await fetchAppliedJobsPage(supabase, {
+      from,
+      to,
+      profileId: profile?.id,
+      isAdmin: profile?.role === 'admin',
+      search: term,
+    })
     if (fetchError) {
       setError(fetchError.message)
       toast.error(fetchError.message)
@@ -152,7 +145,7 @@ export default function AppliedJobHistory() {
                     <thead className="text-[11px] uppercase text-slate-400">
                       <tr>
                         <th className="px-3 py-2">Company</th>
-                        <th className="px-3 py-2">Resume</th>
+                        <th className="px-3 py-2">Folder</th>
                         {profile?.role === 'admin' && <th className="px-3 py-2">User</th>}
                         <th className="px-3 py-2 text-right">Action</th>
                       </tr>
@@ -162,6 +155,7 @@ export default function AppliedJobHistory() {
                         const userLabel = [entry.profiles?.first_name, entry.profiles?.last_name]
                           .filter(Boolean)
                           .join(' ')
+                        const folderName = inferFolderNameFromResumeName(entry.resume_name)
                         return (
                           <tr key={entry.id} className="rounded-2xl bg-slate-900/60">
                             <td className="px-3 py-3">
@@ -175,8 +169,8 @@ export default function AppliedJobHistory() {
                             <td className="px-3 py-3 text-slate-300">
                               <div className="flex items-center gap-2">
                                 <FiFileText className="text-indigo-200" />
-                                <span title={entry.resume_name}>
-                                  {truncateFileName(entry.resume_name)}
+                                <span title={folderName || entry.resume_name}>
+                                  {truncateFileName(folderName || entry.resume_name)}
                                 </span>
                               </div>
                             </td>

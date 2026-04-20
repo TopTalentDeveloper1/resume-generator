@@ -1,10 +1,12 @@
 export type UserRole = 'user' | 'admin'
 
+export type WorkMode = 'remote' | 'hybrid' | 'onsite'
+
 export type Profile = {
   id: string
-  first_name: string
+  first_name: string | null
   middle_name?: string | null
-  last_name: string
+  last_name: string | null
   email: string
   role_title?: string | null
   location?: string | null
@@ -22,7 +24,7 @@ export type Company = {
   end_date?: string | null
   is_current?: boolean | null
   title?: string | null
-  work_mode: 'remote' | 'hybrid' | 'onsite'
+  work_mode: WorkMode
   location?: string | null
 }
 

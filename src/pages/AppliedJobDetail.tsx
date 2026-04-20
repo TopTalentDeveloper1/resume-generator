@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FiBriefcase, FiCopy, FiFileText, FiUser } from 'react-icons/fi'
 import { supabase } from '../lib/supabaseClient'
+import { fetchAppliedJobDetail } from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
 import type { AppliedJob } from '../types'
 import LoadingSpinner from '../components/LoadingSpinner'
@@ -13,6 +14,15 @@ type AppliedJobRow = AppliedJob & {
     last_name?: string | null
     email?: string | null
   } | null
+}
+
+const inferFolderNameFromResumeName = (resumeName?: string | null) => {
+  const value = (resumeName ?? '').trim()
+  if (!value) return ''
+  const match = value.match(/^(.*)_resume\.docx$/i)
+  if (match?.[1]) return match[1]
+  const withoutExt = value.replace(/\.[a-z0-9]+$/i, '')
+  return withoutExt.replace(/_resume$/i, '')
 }
 
 const formatDate = (value?: string | null) => {
@@ -55,16 +65,10 @@ export default function AppliedJobDetail() {
     }
     setLoading(true)
     setError(null)
-    let query = supabase
-      .from('applied_jobs')
-      .select('id, profile_id, company_name, job_title, job_description, resume_name, cover_letter_name, skills, created_at, profiles(first_name,last_name,email)')
-      .eq('id', id)
-
-    if (profile?.role !== 'admin') {
-      query = query.eq('profile_id', profile?.id ?? '')
-    }
-
-    const { data, error: fetchError } = await query.single()
+    const { data, error: fetchError } = await fetchAppliedJobDetail(supabase, id, {
+      profileId: profile?.id,
+      isAdmin: profile?.role === 'admin',
+    })
     if (fetchError) {
       setError(fetchError.message)
       toast.error(fetchError.message)
@@ -130,14 +134,17 @@ export default function AppliedJobDetail() {
             <div className="flex flex-col gap-3 text-xs text-slate-300">
               <div className="flex items-center gap-2">
                 <FiFileText className="text-indigo-200" />
-                <span className="font-semibold">Resume:</span>
-                <span>{entry.resume_name}</span>
+                <span className="font-semibold">Folder:</span>
+                <span className="text-slate-100">
+                  {inferFolderNameFromResumeName(entry.resume_name) || entry.resume_name}
+                </span>
               </div>
-              <div className="flex items-center gap-2">
-                <FiFileText className="text-emerald-200" />
-                <span className="font-semibold">Cover letter:</span>
-                <span>{entry.cover_letter_name}</span>
-              </div>
+              <p className="text-[11px] text-slate-400">
+                Contains:{' '}
+                <span className="font-semibold text-slate-300">resume.docx</span>,{' '}
+                <span className="font-semibold text-slate-300">resume.pdf</span>,{' '}
+                <span className="font-semibold text-slate-300">coverletter.txt</span>
+              </p>
             </div>
 
             {entry.skills && entry.skills.length > 0 && (

@@ -134,14 +134,22 @@ const validateEducationDates = (education: EducationForm, currentMonth: string):
 }
 
 
+/** Most recent role first: current positions, then highest end_date, then start_date for ties. */
+const companyRecencyKey = (form: CompanyForm): number => {
+  if (form.is_current) return Number.MAX_SAFE_INTEGER
+  const end = toSortValue(form.end_date)
+  return end < 0 ? 0 : end
+}
+
 const sortCompanyForms = (forms: CompanyForm[]) =>
   [...forms].sort((a, b) => {
-    const dateA = toSortValue(a.start_date)
-    const dateB = toSortValue(b.start_date)
-    if (dateA === dateB) {
-      return (a.id ?? '').localeCompare(b.id ?? '')
-    }
-    return dateB - dateA
+    const recA = companyRecencyKey(a)
+    const recB = companyRecencyKey(b)
+    if (recB !== recA) return recB - recA
+    const startA = toSortValue(a.start_date)
+    const startB = toSortValue(b.start_date)
+    if (startB !== startA) return startB - startA
+    return (a.id ?? '').localeCompare(b.id ?? '')
   })
 
 const sortEducationForms = (forms: EducationForm[]) =>

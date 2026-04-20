@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FiCheckCircle, FiTrash2, FiUserCheck, FiXCircle } from 'react-icons/fi'
 import { supabase } from '../lib/supabaseClient'
+import * as db from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
 import type { Profile } from '../types'
 import LoadingSpinner from '../components/LoadingSpinner'
@@ -16,10 +17,7 @@ export default function Admin() {
 
   const fetchProfiles = async () => {
     setLoading(true)
-    const { data, error: fetchError } = await supabase
-      .from('profiles')
-      .select('*')
-      .order('created_at', { ascending: false })
+    const { data, error: fetchError } = await db.listProfilesForAdmin(supabase)
 
     if (fetchError) {
       setError(fetchError.message)
@@ -69,10 +67,7 @@ export default function Admin() {
   }
 
   const updateApproval = async (profileId: string, approved: boolean) => {
-    const { error: approveError } = await supabase
-      .from('profiles')
-      .update({ approved_status: approved })
-      .eq('id', profileId)
+    const { error: approveError } = await db.setProfileApproval(supabase, profileId, approved)
 
     if (approveError) {
       setError(approveError.message)
@@ -90,32 +85,7 @@ export default function Admin() {
     )
     if (!confirm) return
 
-    const { error: educationDeleteError } = await supabase
-      .from('educations')
-      .delete()
-      .in('profile_id', safeIds)
-
-    if (educationDeleteError) {
-      setError(educationDeleteError.message)
-      toast.error(educationDeleteError.message)
-      return
-    }
-
-    const { error: companyDeleteError } = await supabase
-      .from('companies')
-      .delete()
-      .in('profile_id', safeIds)
-
-    if (companyDeleteError) {
-      setError(companyDeleteError.message)
-      toast.error(companyDeleteError.message)
-      return
-    }
-
-    const { error: deleteError } = await supabase
-      .from('profiles')
-      .delete()
-      .in('id', safeIds)
+    const { error: deleteError } = await db.deleteProfilesByIds(supabase, safeIds)
 
     if (deleteError) {
       setError(deleteError.message)
@@ -123,7 +93,7 @@ export default function Admin() {
       return
     }
 
-  setSelectedIds(new Set())
+    setSelectedIds(new Set())
   toast.success('Selected users deleted')
   fetchProfiles()
   }
@@ -142,7 +112,7 @@ export default function Admin() {
           <p className="text-xs font-semibold text-indigo-300">Admin</p>
           <h1 className="text-2xl font-semibold text-white">User management</h1>
           <p className="mt-2 text-xs text-slate-400">
-            Approve, disapprove, or remove users. Deleting removes profile + company data.
+            Approve, disapprove, or remove users. Deleting removes the profile and cascades related data.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -295,7 +265,7 @@ export default function Admin() {
       </div>
       <p className="mt-4 text-xs text-slate-400">
         Note: Admin accounts are hidden here and cannot be deleted from this view. Deleting users
-        removes their profile and company rows. Auth users must be removed separately (service role
+        removes their profile and related rows (companies, education, applied jobs). Auth users must be removed separately (service role
         or dashboard).
       </p>
     </div>

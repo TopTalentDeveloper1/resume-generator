@@ -1,0 +1,195 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '../database.types'
+import type { Company, Education, Profile } from '../../types'
+
+export type Supabase = SupabaseClient<Database>
+
+const profileColumns =
+  'id, first_name, middle_name, last_name, role_title, location, email, linkedin_url, phone_number, approved_status, role' as const
+
+const companyColumns =
+  'id, profile_id, company_name, start_date, end_date, title, is_current, work_mode, location' as const
+
+const educationColumns =
+  'id, profile_id, school_name, degree, field_of_study, start_date, end_date, is_current, location' as const
+
+export const appliedJobsWithProfileSelect =
+  'id, profile_id, company_name, job_title, job_description, resume_name, cover_letter_name, skills, created_at, profiles(first_name,last_name,email)' as const
+
+export async function fetchProfileByUserId(client: Supabase, userId: string) {
+  return client.from('profiles').select(profileColumns).eq('id', userId).maybeSingle()
+}
+
+export async function insertProfile(
+  client: Supabase,
+  row: Database['public']['Tables']['profiles']['Insert'],
+) {
+  return client.from('profiles').insert(row).select(profileColumns).single()
+}
+
+export async function fetchCompaniesForProfile(client: Supabase, profileId: string) {
+  return client
+    .from('companies')
+    .select(companyColumns)
+    .eq('profile_id', profileId)
+    .order('end_date', { ascending: false, nullsFirst: true })
+}
+
+export async function fetchEducationsForProfile(client: Supabase, profileId: string) {
+  return client
+    .from('educations')
+    .select(educationColumns)
+    .eq('profile_id', profileId)
+    .order('start_date', { ascending: false })
+}
+
+export async function updateProfileFields(
+  client: Supabase,
+  userId: string,
+  payload: Database['public']['Tables']['profiles']['Update'],
+) {
+  return client.from('profiles').update(payload).eq('id', userId)
+}
+
+export async function fetchCompanyIdsForProfile(client: Supabase, profileId: string) {
+  return client.from('companies').select('id').eq('profile_id', profileId)
+}
+
+export async function upsertCompanies(client: Supabase, rows: Database['public']['Tables']['companies']['Insert'][]) {
+  return client.from('companies').upsert(rows, { onConflict: 'id' })
+}
+
+export async function deleteCompaniesByIds(client: Supabase, ids: string[]) {
+  return client.from('companies').delete().in('id', ids)
+}
+
+export async function fetchEducationIdsForProfile(client: Supabase, profileId: string) {
+  return client.from('educations').select('id').eq('profile_id', profileId)
+}
+
+export async function upsertEducations(
+  client: Supabase,
+  rows: Database['public']['Tables']['educations']['Insert'][],
+) {
+  return client.from('educations').upsert(rows, { onConflict: 'id' })
+}
+
+export async function deleteEducationsByIds(client: Supabase, ids: string[]) {
+  return client.from('educations').delete().in('id', ids)
+}
+
+export async function listProfilesForAdmin(client: Supabase) {
+  return client.from('profiles').select(profileColumns).order('email', { ascending: true })
+}
+
+export async function setProfileApproval(client: Supabase, profileId: string, approved: boolean) {
+  return client.from('profiles').update({ approved_status: approved }).eq('id', profileId)
+}
+
+/** Deletes profiles by id; related companies, educations, and applied_jobs remove via ON DELETE CASCADE. */
+export async function deleteProfilesByIds(client: Supabase, profileIds: string[]) {
+  return client.from('profiles').delete().in('id', profileIds)
+}
+
+export async function insertAppliedJob(
+  client: Supabase,
+  row: Database['public']['Tables']['applied_jobs']['Insert'],
+) {
+  return client.from('applied_jobs').insert(row)
+}
+
+export async function fetchAppliedJobsPage(
+  client: Supabase,
+  opts: {
+    from: number
+    to: number
+    profileId: string | undefined
+    isAdmin: boolean
+    search: string
+  },
+) {
+  let query = client
+    .from('applied_jobs')
+    .select(appliedJobsWithProfileSelect, { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(opts.from, opts.to)
+
+  if (!opts.isAdmin) {
+    query = query.eq('profile_id', opts.profileId ?? '')
+  }
+
+  const term = opts.search.trim()
+  if (term) {
+    const filters = [
+      `company_name.ilike.%${term}%`,
+      `job_title.ilike.%${term}%`,
+      `job_description.ilike.%${term}%`,
+      `resume_name.ilike.%${term}%`,
+      `cover_letter_name.ilike.%${term}%`,
+    ]
+    query = query.or(filters.join(','))
+  }
+
+  return query
+}
+
+export async function fetchAppliedJobDetail(
+  client: Supabase,
+  id: string,
+  opts: { profileId: string | undefined; isAdmin: boolean },
+) {
+  let query = client
+    .from('applied_jobs')
+    .select(appliedJobsWithProfileSelect)
+    .eq('id', id)
+
+  if (!opts.isAdmin) {
+    query = query.eq('profile_id', opts.profileId ?? '')
+  }
+
+  return query.single()
+}
+
+export function mapCompaniesToApp(rows: Database['public']['Tables']['companies']['Row'][] | null): Company[] {
+  return (rows ?? []).map((r) => ({
+    id: r.id,
+    profile_id: r.profile_id,
+    company_name: r.company_name,
+    start_date: r.start_date,
+    end_date: r.end_date,
+    is_current: r.is_current,
+    title: r.title,
+    work_mode: r.work_mode,
+    location: r.location,
+  }))
+}
+
+export function mapEducationsToApp(rows: Database['public']['Tables']['educations']['Row'][] | null): Education[] {
+  return (rows ?? []).map((r) => ({
+    id: r.id,
+    profile_id: r.profile_id,
+    school_name: r.school_name,
+    degree: r.degree,
+    field_of_study: r.field_of_study,
+    start_date: r.start_date,
+    end_date: r.end_date,
+    is_current: r.is_current,
+    location: r.location,
+  }))
+}
+
+export function mapProfileRowToApp(row: Database['public']['Tables']['profiles']['Row']): Profile {
+  return {
+    id: row.id,
+    first_name: row.first_name,
+    middle_name: row.middle_name,
+    last_name: row.last_name,
+    email: row.email,
+    role_title: row.role_title,
+    location: row.location,
+    linkedin_url: row.linkedin_url,
+    phone_number: row.phone_number,
+    approved_status: row.approved_status,
+    role: row.role,
+  }
+}

@@ -1,12 +1,22 @@
-import { useState } from 'react'
-import { FiBriefcase, FiEye, FiEyeOff, FiLock, FiMail, FiMapPin, FiPhone, FiUser } from 'react-icons/fi'
+import { useRef, useState } from 'react'
+import {
+  FiBriefcase,
+  FiEye,
+  FiEyeOff,
+  FiLock,
+  FiMail,
+  FiMapPin,
+  FiPhone,
+  FiRefreshCw,
+  FiUser,
+} from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import LoadingSpinner from '../components/LoadingSpinner'
 import toast from 'react-hot-toast'
 
 export default function SignUp() {
-  const { signUp } = useAuth()
+  const { signUp, resendSignupConfirmation } = useAuth()
   const [form, setForm] = useState({
     firstName: '',
     middleName: '',
@@ -21,8 +31,11 @@ export default function SignUp() {
   })
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const signUpInFlightRef = useRef(false)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null)
+  const [resendLoading, setResendLoading] = useState(false)
 
   const validateEmail = (value: string) =>
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
@@ -52,6 +65,7 @@ export default function SignUp() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (signUpInFlightRef.current) return
     setLoading(true)
     setError(null)
     if (!validateEmail(form.email)) {
@@ -96,22 +110,110 @@ export default function SignUp() {
       setLoading(false)
       return
     }
-    const message = await signUp({
-      email: form.email,
-      password: form.password,
-      firstName: form.firstName,
-      middleName: form.middleName || undefined,
-      lastName: form.lastName,
-      roleTitle: form.roleTitle,
-      location: form.location,
-      linkedinUrl: form.linkedinUrl || undefined,
-      phoneNumber: form.phoneNumber || undefined,
-    })
-    if (message) {
-      setError(message)
-      toast.error(message)
+    signUpInFlightRef.current = true
+    try {
+      const result = await signUp({
+        email: form.email,
+        password: form.password,
+        firstName: form.firstName,
+        middleName: form.middleName || undefined,
+        lastName: form.lastName,
+        roleTitle: form.roleTitle,
+        location: form.location,
+        linkedinUrl: form.linkedinUrl || undefined,
+        phoneNumber: form.phoneNumber || undefined,
+      })
+      if (!result.ok) {
+        setError(result.message)
+        toast.error(result.message)
+        return
+      }
+      if (result.needsEmailConfirmation) {
+        setPendingVerificationEmail(result.email)
+        toast.success('Check your email to confirm your account.')
+        return
+      }
+      toast.success('Account created. You are signed in.')
+    } finally {
+      signUpInFlightRef.current = false
+      setLoading(false)
     }
-    setLoading(false)
+  }
+
+  const handleResendConfirmation = async () => {
+    if (!pendingVerificationEmail) return
+    setResendLoading(true)
+    setError(null)
+    const msg = await resendSignupConfirmation(pendingVerificationEmail)
+    setResendLoading(false)
+    if (msg) {
+      setError(msg)
+      toast.error(msg)
+    } else {
+      toast.success('Confirmation email sent again.')
+    }
+  }
+
+  if (pendingVerificationEmail) {
+    return (
+      <div className="flex min-h-screen items-center justify-center px-6">
+        <div className="w-full max-w-lg rounded-3xl border border-emerald-400/25 bg-slate-950/70 p-8 shadow-soft backdrop-blur">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300">
+            <FiMail className="h-7 w-7" />
+          </div>
+          <p className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300/90">
+            Confirm your email
+          </p>
+          <h1 className="mt-3 text-center text-2xl font-semibold text-white">Almost there</h1>
+          <p className="mt-3 text-center text-sm leading-relaxed text-slate-300">
+            We sent a confirmation link to{' '}
+            <span className="font-semibold text-white">{pendingVerificationEmail}</span>. Open it to
+            verify your account, then sign in here. If you don&apos;t see the message, check spam or
+            promotions.
+          </p>
+          <p className="mt-4 text-center text-xs text-slate-500">
+            After you confirm, an admin still needs to approve your account before you can use the
+            dashboard.
+          </p>
+          {error && <p className="mt-4 text-center text-xs text-red-400">{error}</p>}
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <button
+              type="button"
+              onClick={handleResendConfirmation}
+              disabled={resendLoading}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-slate-900/60 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {resendLoading ? (
+                <>
+                  <LoadingSpinner label="Resending" />
+                  Sending…
+                </>
+              ) : (
+                <>
+                  <FiRefreshCw /> Resend email
+                </>
+              )}
+            </button>
+            <Link
+              to="/signin"
+              className="inline-flex items-center justify-center rounded-2xl bg-indigo-500/80 px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:bg-indigo-500"
+            >
+              Back to sign in
+            </Link>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setPendingVerificationEmail(null)
+              setError(null)
+            }}
+            className="mt-6 w-full text-center text-xs text-slate-500 underline-offset-2 hover:text-slate-400 hover:underline"
+          >
+            Use a different email
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -121,7 +223,8 @@ export default function SignUp() {
           <p className="text-xs font-semibold text-indigo-300">Get started</p>
           <h1 className="text-2xl font-semibold text-white">Create your account</h1>
           <p className="mt-2 text-xs text-slate-400">
-            Admin approval is required before accessing the dashboard.
+            Admin approval is required before accessing the dashboard. If email confirmation is on in
+            Supabase, you&apos;ll verify your email right after signing up.
           </p>
         </div>
         <form className="grid gap-3 md:grid-cols-2" onSubmit={handleSubmit}>

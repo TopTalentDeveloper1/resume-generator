@@ -14,6 +14,11 @@ export type SignUpPayload = {
   phoneNumber?: string
 }
 
+/** When email confirmation is enabled in Supabase, `needsEmailConfirmation` is true and session is absent until the user clicks the link. */
+export type SignUpResult =
+  | { ok: true; needsEmailConfirmation: boolean; email: string }
+  | { ok: false; message: string }
+
 export type AuthContextValue = {
   session: Session | null
   profile: Profile | null
@@ -21,7 +26,8 @@ export type AuthContextValue = {
   educations: Education[]
   loading: boolean
   signIn: (email: string, password: string) => Promise<string | null>
-  signUp: (payload: SignUpPayload) => Promise<string | null>
+  signUp: (payload: SignUpPayload) => Promise<SignUpResult>
+  resendSignupConfirmation: (email: string) => Promise<string | null>
   signOut: () => Promise<void>
   changePassword: (currentPassword: string, newPassword: string) => Promise<string | null>
   refreshProfile: () => Promise<void>

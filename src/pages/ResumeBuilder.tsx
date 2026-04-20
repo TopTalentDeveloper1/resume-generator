@@ -28,6 +28,22 @@ import { useAuth } from '../hooks/useAuth'
 import LoadingSpinner from '../components/LoadingSpinner'
 import toast from 'react-hot-toast'
 import { supabase } from '../lib/supabaseClient'
+import { insertAppliedJob } from '../lib/supabase/repositories'
+import { buildResumePdfBlob } from '../lib/resumePdf'
+import { DEFAULT_RESUME_STYLE_ID, getResumeTheme, RESUME_THEMES, type ResumeStyleId } from '../lib/resumeStyles'
+import {
+  DEFAULT_RESUME_HEADER_LAYOUT_ID,
+  getResumeHeaderLayout,
+  RESUME_HEADER_LAYOUTS,
+  type ResumeHeaderLayoutId,
+} from '../lib/resumeLayouts'
+import {
+  buildResumeUserMessage,
+  isResumeJobTypeId,
+  RESUME_JOB_TYPE_OPTIONS,
+  RESUME_SYSTEM_PROMPT,
+  type ResumeJobTypeId,
+} from '../lib/resumeGenerationPrompts'
 
 type WorkHistoryItem = {
   id: string
@@ -219,6 +235,66 @@ export default function ResumeBuilder() {
   const [skillInput, setSkillInput] = useState('')
   const [downloadHandle, setDownloadHandle] = useState<FileSystemDirectoryHandle | null>(null)
   const [downloadHandleName, setDownloadHandleName] = useState<string | null>(null)
+  const [resumeJobType, setResumeJobType] = useState<ResumeJobTypeId>('default')
+  const [customPromptInstructions, setCustomPromptInstructions] = useState('')
+  const isCustomPromptEnabled = resumeJobType === 'custom'
+  const [resumeStyleId, setResumeStyleId] = useState<ResumeStyleId>(DEFAULT_RESUME_STYLE_ID)
+  const resumeTheme = useMemo(() => getResumeTheme(resumeStyleId), [resumeStyleId])
+  const [resumeHeaderLayoutId, setResumeHeaderLayoutId] = useState<ResumeHeaderLayoutId>(
+    DEFAULT_RESUME_HEADER_LAYOUT_ID,
+  )
+
+  // persist per-user resume style in localStorage
+  useEffect(() => {
+    const profileId = profile?.id
+    if (!profileId) return
+    const key = `resumeStyle:${profileId}`
+    try {
+      const stored = localStorage.getItem(key)
+      if (stored && stored in RESUME_THEMES) {
+        setResumeStyleId(stored as ResumeStyleId)
+      } else {
+        setResumeStyleId(DEFAULT_RESUME_STYLE_ID)
+      }
+    } catch {
+      // ignore
+    }
+  }, [profile?.id])
+
+  useEffect(() => {
+    const profileId = profile?.id
+    if (!profileId) return
+    const key = `resumeStyle:${profileId}`
+    try {
+      localStorage.setItem(key, resumeStyleId)
+    } catch {
+      // ignore
+    }
+  }, [profile?.id, resumeStyleId])
+
+  // persist per-user resume header layout in localStorage
+  useEffect(() => {
+    const profileId = profile?.id
+    if (!profileId) return
+    const key = `resumeHeaderLayout:${profileId}`
+    try {
+      const stored = localStorage.getItem(key)
+      setResumeHeaderLayoutId(getResumeHeaderLayout(stored))
+    } catch {
+      // ignore
+    }
+  }, [profile?.id])
+
+  useEffect(() => {
+    const profileId = profile?.id
+    if (!profileId) return
+    const key = `resumeHeaderLayout:${profileId}`
+    try {
+      localStorage.setItem(key, resumeHeaderLayoutId)
+    } catch {
+      // ignore
+    }
+  }, [profile?.id, resumeHeaderLayoutId])
 
   // IndexedDB helpers to persist FileSystemDirectoryHandle (structuredClone-capable in supporting browsers)
   const IDB_DB = 'resume-generator-handles'
@@ -372,6 +448,8 @@ export default function ResumeBuilder() {
     setNotes('')
     setCompanyName('')
     setJobTitle('')
+    setResumeJobType('default')
+    setCustomPromptInstructions('')
     setError(null)
     setIsSaved(false)
     setIsDraftDirty(false)
@@ -466,6 +544,12 @@ export default function ResumeBuilder() {
     }
 
     try {
+      const resolvedJobType: ResumeJobTypeId = isResumeJobTypeId(resumeJobType) ? resumeJobType : 'default'
+      const userMessage = buildResumeUserMessage(
+        JSON.stringify(payload),
+        resolvedJobType,
+        isCustomPromptEnabled ? customPromptInstructions : '',
+      )
       const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -478,84 +562,11 @@ export default function ResumeBuilder() {
           messages: [
             {
               role: 'system',
-              content:
-                'You are an expert resume writer. Output ONLY valid JSON (no markdown or code fences). Required top-level keys: summary, claimedSkillsByCategory, suggestedSkillsByCategory, claimedSkills, workHistory (array of { id, bullets }), education (array of { id }), coverLetter, notes. All bullets MUST be authored by you (the model). Do not add extra fields.',
+              content: RESUME_SYSTEM_PROMPT,
             },
             {
               role: 'user',
-              content: `Using the following candidate payload and job description, generate a human-written, technically credible JSON resume. Keep workHistory IDs intact: ${JSON.stringify(
-                payload,
-              )}
-
-INSTRUCTIONS:
-1. Read the entire job description (payload.notes) end-to-end before generating any resume content.
-2. Treat the job description as the single source of truth for keywords, technologies, architecture terms, tools, and expectations.
-3. Do not summarize or paraphrase the job description before processing.
-4. Scan the full job description line-by-line and extract as many keywords and key tech stacks as possible, capturing them exactly as written.
-5. Collect keywords from the job title, responsibilities, required qualifications, preferred qualifications, nice-to-have sections, and any architecture, scale, or platform descriptions embedded in the text.
-6. Classify every extracted keyword into logical categories based on what the job description actually mentions (e.g. languages, frameworks, databases, cloud, DevOps, testing, methodologies, etc.). Use categories that match the job domain.
-7. Do not normalize, replace, or infer technologies during extraction.
-8. All keywords must initially remain literal to the job description wording.
-9. Assign a priority to each keyword:
-   a. P1 (Critical): appears in the job title, required section, or multiple times
-   b. P2 (Important): appears once or in preferred sections
-   c. P3 (Supporting): implied by responsibilities or architectural language
-10. The original job-description wording is mandatory and must never be replaced.
-11. Do not substitute one technology for another.
-12. Do not generalize platforms.
-13. Directly inject extracted job-description keywords and tech stacks into the resume.
-14. Maximize keyword coverage while maintaining logical consistency with the original resume.
-15. If a job-description technology does not exist in the original resume, integrate it realistically into existing responsibilities as usage, collaboration, optimization, migration, integration, or exposure.
-16. Never invent new roles, companies, job titles, or project domains.
-17. Generate a target title that closely mirrors the job description title and aligns with the candidate's career progression.
-18. The Professional Summary must be 3-4 sentences, ATS-optimized, and natural. It must include the exact total years of full-time professional experience computed from payload.careerStartYear and payload.careerEndYear (for example: "10 years"). Do not round up; if dates are missing or ambiguous, state "Years of experience: unknown" and add a brief factual explanation in the 'notes' field.
-19. The summary must reference relevant scale, performance, architecture, and business impact using keywords from the job description.
-20. The summary must not include company names or personal pronouns.
-21. Use past tense for previous roles and present tense only for the current role.
-22. Each role must contain 5-7 bullets.
-23. Each bullet must be one sentence only. No paragraphs.
-24. Every experience bullet must follow this structure: Action Verb -> What was done -> Technologies used -> Outcome or impact.
-25. Only 2-3 bullets per role may include measurable impact (percentage improvements, scale, performance, cost, or time saved).
-27. The Skills section must be grouped into categories that match the job description's technology domains. Only include skills that are relevant to the job or present in the original resume.
-28. Each skills category should include at least 3 skills.
-29. All job-description technologies must appear in both Skills and Experience sections.
-30. Dates for experience and education must be formatted as: MMM YYYY - MMM YYYY.
-31. Before final output, validate that all P1 and P2 keywords are included and used in logical contexts.
-32. Provide a job match score between 95 and 99 based on how well the tailored resume aligns with the job requirements.
-
-Additional rules (apply exactly):
-
-- Return exactly one JSON object and nothing else. No markdown, no commentary, no code fences.
-
-- Required top-level keys: summary (string), targetTitle (string), claimedSkillsByCategory (object), suggestedSkillsByCategory (object), claimedSkills (array), workHistory (array of { id, bullets: string[] }), education (array of { id }), coverLetter (string), notes (string), jobMatchScore (number).
-
-- Cover letter requirements: The 'coverLetter' field must begin with a brief greeting (e.g., "Hello Hiring Team," or "Dear Hiring Manager,") and end with a signature line that uses the candidate's name in the form "Kind regards, [Candidate Name]" or "Sincerely, [Candidate Name]" (use payload.candidateName for the name). Do not include company names in the greeting.
-
-- Bullets (strict):
-  - Every bullet must be generated by you, be a single sentence, and be at least 25 words long.
-  - Each role must contain 5-7 bullets.
-  - Bullets must be action-oriented, concrete, mention technologies when relevant, and align with the provided job description (payload.notes).
-  - Follow the structure: Action Verb -> What was done -> Technologies used -> Outcome or impact.
-  - Do NOT include company names or date ranges inside bullets.
-  - Only 2-3 bullets per role may include explicit measurable impact.
-  - Bullets must be unique across the entire resume (no duplicates or near-duplicates).
-
-- Skills:
-  - Only include claimed skills supported by evidence in the payload (payload.skills, work history, education). Do NOT invent claimed skills.
-  - suggestedSkillsByCategory may list reasonable, plausible extensions (0–8 items) but clearly avoid repeating claimed skills.
-  - All job-description technologies (P1/P2) must appear in both Skills and Experience sections.
-
-- Honesty & scope:
-  - Do NOT fabricate roles, responsibilities, metrics, ownership, or seniority beyond what the payload supports.
-  - Infer seniority conservatively from title and timeline; produce role-appropriate technical depth only when plausible.
-  - Cross-check each technology against the role's dates; only claim production use of a technology if it was widely available during the role and the payload includes supporting evidence. Otherwise describe exposure conservatively (e.g., evaluated, prototyped, supported) and record the limitation in the 'notes' field.
-
-- Formatting & validation:
-  - Ensure the returned JSON parses cleanly.
-  - Validate that every bullet meets the 25-word minimum, each role has 5-7 bullets, bullets are single-sentence and unique, and that required P1/P2 keywords are present in logical contexts.
-  - If any rule cannot be satisfied, still return JSON but set 'notes' to a short factual explanation of the limitation and include the jobMatchScore reflecting the constraint.
-
-If you understand, return the single JSON object now.`,
+              content: userMessage,
             },
           ],
         }),
@@ -823,7 +834,7 @@ If you understand, return the single JSON object now.`,
     const resolvedCompanyName = companyName.trim()
     const resolvedJobTitle = jobTitle.trim()
     const fileNames = buildFileNames(profile, resolvedCompanyName, resolvedJobTitle)
-    const { error: insertError } = await supabase.from('applied_jobs').insert({
+    const { error: insertError } = await insertAppliedJob(supabase, {
       profile_id: profile.id,
       company_name: resolvedCompanyName || null,
       job_title: resolvedJobTitle || null,
@@ -913,12 +924,13 @@ If you understand, return the single JSON object now.`,
     const keywordList = Array.from(keywordSet).filter(Boolean).sort((a, b) => b.length - a.length)
     const experienceRightIndent = 360
     const rightTabStop = 10080 - experienceRightIndent
-    const fontFamily = 'Arial'
+    const theme = resumeTheme.docx
+    const fontFamily = theme.fontFamily
     const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       const buildHighlightedRuns = (text: string, size = 21) => {
-      if (!text) return [new TextRun({ text, size, color: '111111', font: fontFamily })]
+      if (!text) return [new TextRun({ text, size, color: theme.text, font: fontFamily })]
       if (keywordList.length === 0) {
-        return [new TextRun({ text, size, color: '111111', font: fontFamily })]
+        return [new TextRun({ text, size, color: theme.text, font: fontFamily })]
       }
       // match whole words only to avoid highlighting substrings (e.g., 'git' inside 'digital')
       const pattern = new RegExp(`\\b(${keywordList.map(escapeRegExp).join('|')})\\b`, 'gi')
@@ -929,13 +941,13 @@ If you understand, return the single JSON object now.`,
           const isMatch = keywordList.some(
             (keyword) => keyword.toLowerCase() === chunk.toLowerCase(),
           )
-          return new TextRun({ text: chunk, bold: isMatch, size, color: '111111', font: fontFamily })
+          return new TextRun({ text: chunk, bold: isMatch, size, color: theme.text, font: fontFamily })
         })
     }
     // Build runs for a skill line of the form "Category: item1, item2"
     // Highlight (bold) the category label only; leave the items unhighlighted/plain.
     const buildHighlightedSkillRuns = (text: string, size = 21) => {
-      if (!text) return [new TextRun({ text, size, color: '111111', font: fontFamily })]
+      if (!text) return [new TextRun({ text, size, color: theme.text, font: fontFamily })]
       const idx = text.indexOf(':')
       if (idx === -1) {
         // no category separator — render as plain highlighted runs (keywords elsewhere still bold)
@@ -944,9 +956,9 @@ If you understand, return the single JSON object now.`,
       const prefix = text.slice(0, idx + 1) + ' '
       const rest = text.slice(idx + 1).trim()
       // category label should be bold
-      const prefixRun = new TextRun({ text: prefix, bold: true, size, color: '111111', font: fontFamily })
+      const prefixRun = new TextRun({ text: prefix, bold: true, size, color: theme.text, font: fontFamily })
       // items should be plain (no keyword highlighting here)
-      const restRun = new TextRun({ text: rest, size, color: '111111', font: fontFamily })
+      const restRun = new TextRun({ text: rest, size, color: theme.text, font: fontFamily })
       return [prefixRun, restRun]
     }
     const experienceLine = (
@@ -954,7 +966,7 @@ If you understand, return the single JSON object now.`,
       right: string,
       {
         boldLeft = false,
-        leftColor = '111111',
+        leftColor = theme.text,
   leftSize = 21,
   rightSize = 19,
       }: {
@@ -968,7 +980,7 @@ If you understand, return the single JSON object now.`,
         children: [
           new TextRun({ text: left, bold: boldLeft, size: leftSize, color: leftColor, font: fontFamily }),
           new TextRun({ text: '\t' }),
-          new TextRun({ text: right, size: rightSize, color: '555555', font: fontFamily }),
+          new TextRun({ text: right, size: rightSize, color: theme.mutedText, font: fontFamily }),
         ],
         tabStops: [{ type: TabStopType.RIGHT, position: rightTabStop }],
         alignment: AlignmentType.LEFT,
@@ -988,7 +1000,7 @@ If you understand, return the single JSON object now.`,
           new TextRun({
             text,
             bold: true,
-            color: '111111',
+            color: theme.headingText,
             size: 21,
             font: fontFamily,
           }),
@@ -996,7 +1008,7 @@ If you understand, return the single JSON object now.`,
         spacing: { before: 200, after: 80 },
         border: {
           bottom: {
-            color: '333333',
+            color: theme.divider,
             space: 1,
             value: BorderStyle.SINGLE,
             size: 12,
@@ -1005,10 +1017,195 @@ If you understand, return the single JSON object now.`,
       })
     const educationMeta = (text: string) =>
       new Paragraph({
-        children: [new TextRun({ text, size: 19, color: '555555', font: fontFamily })],
+        children: [new TextRun({ text, size: 19, color: theme.mutedText, font: fontFamily })],
         spacing: { after: 60 },
       })
-    
+
+    const headerAlign =
+      resumeHeaderLayoutId === 'left'
+        ? AlignmentType.LEFT
+        : resumeHeaderLayoutId === 'right'
+          ? AlignmentType.RIGHT
+          : resumeHeaderLayoutId === 'split'
+            ? AlignmentType.LEFT
+            : AlignmentType.CENTER
+
+    const headerSpacer = new Paragraph({ text: '', spacing: { before: 16, after: 40 } })
+
+    const splitHeader =
+      resumeHeaderLayoutId === 'split'
+        ? new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            layout: TableLayoutType.FIXED,
+            borders: {
+              top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+            },
+            rows: [
+              new TableRow({
+                children: [
+                  new TableCell({
+                    width: { size: 62, type: WidthType.PERCENTAGE },
+                    borders: {
+                      top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                      bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                      left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                      right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                    },
+                    children: [
+                      new Paragraph({
+                        children: [
+                          new TextRun({
+                            text: fullName,
+                            bold: true,
+                            size: 38,
+                            color: theme.text,
+                            font: fontFamily,
+                          }),
+                        ],
+                        alignment: AlignmentType.LEFT,
+                        spacing: { after: 20 },
+                      }),
+                      ...(titleLine
+                        ? [
+                            new Paragraph({
+                              children: [
+                                new TextRun({
+                                  text: titleLine,
+                                  bold: true,
+                                  size: 23,
+                                  color: theme.mutedText,
+                                  font: fontFamily,
+                                }),
+                              ],
+                              alignment: AlignmentType.LEFT,
+                              spacing: { after: 8 },
+                            }),
+                          ]
+                        : []),
+                    ],
+                  }),
+                  new TableCell({
+                    width: { size: 38, type: WidthType.PERCENTAGE },
+                    borders: {
+                      top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                      bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                      left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                      right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                    },
+                    children: [
+                      ...(locationLine
+                        ? [
+                            new Paragraph({
+                              children: [
+                                new TextRun({
+                                  text: locationLine,
+                                  size: 20,
+                                  color: theme.mutedText,
+                                  font: fontFamily,
+                                }),
+                              ],
+                              alignment: AlignmentType.RIGHT,
+                              spacing: { after: contactLine ? 6 : 18 },
+                            }),
+                          ]
+                        : []),
+                      ...(contactLine
+                        ? [
+                            new Paragraph({
+                              children: [
+                                new TextRun({
+                                  text: contactLine,
+                                  size: 20,
+                                  color: theme.mutedText,
+                                  font: fontFamily,
+                                }),
+                              ],
+                              alignment: AlignmentType.RIGHT,
+                              spacing: { after: 18 },
+                            }),
+                          ]
+                        : []),
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          })
+        : null
+
+    const headerChildren =
+      resumeHeaderLayoutId === 'split'
+        ? [splitHeader, headerSpacer].filter(Boolean)
+        : [
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: fullName,
+                  bold: true,
+                  size: 38,
+                  color: theme.text,
+                  font: fontFamily,
+                }),
+              ],
+              alignment: headerAlign,
+              spacing: { after: 40 },
+            }),
+            ...(titleLine
+              ? [
+                  new Paragraph({
+                    children: [
+                      new TextRun({
+                        text: titleLine,
+                        bold: true,
+                        size: 23,
+                        color: theme.mutedText,
+                        font: fontFamily,
+                      }),
+                    ],
+                    alignment: headerAlign,
+                    spacing: { after: locationLine ? 20 : 40 },
+                  }),
+                ]
+              : []),
+            ...(locationLine
+              ? [
+                  new Paragraph({
+                    children: [
+                      new TextRun({
+                        text: locationLine,
+                        size: 20,
+                        color: theme.mutedText,
+                        font: fontFamily,
+                      }),
+                    ],
+                    alignment: headerAlign,
+                    spacing: { after: contactLine ? 10 : 50 },
+                  }),
+                ]
+              : []),
+            ...(contactLine
+              ? [
+                  new Paragraph({
+                    children: [
+                      new TextRun({
+                        text: contactLine,
+                        size: 20,
+                        color: theme.mutedText,
+                        font: fontFamily,
+                      }),
+                    ],
+                    alignment: headerAlign,
+                    spacing: { after: 60 },
+                  }),
+                ]
+              : []),
+          ]
+
     const doc = new Document({
       styles: {
         default: {
@@ -1032,54 +1229,7 @@ If you understand, return the single JSON object now.`,
             },
           },
           children: [
-            new Paragraph({
-              children: [
-                new TextRun({
-                  text: fullName,
-                  bold: true,
-                  size: 38,
-                  color: '111111',
-                  font: fontFamily,
-                }),
-              ],
-              alignment: AlignmentType.CENTER,
-              spacing: { after: 40 },
-            }),
-            ...(titleLine
-              ? [
-                  new Paragraph({
-                    children: [
-                      new TextRun({
-                        text: titleLine,
-                        bold: true,
-                        size: 23,
-                        color: '333333',
-                        font: fontFamily,
-                      }),
-                    ],
-                    alignment: AlignmentType.CENTER,
-                    spacing: { after: locationLine ? 20 : 40 },
-                  }),
-                ]
-              : []),
-            ...(locationLine
-              ? [
-                  new Paragraph({
-                    children: [new TextRun({ text: locationLine, size: 20, color: '555555', font: fontFamily })],
-                    alignment: AlignmentType.CENTER,
-                    spacing: { after: contactLine ? 10 : 50 },
-                  }),
-                ]
-              : []),
-            ...(contactLine
-              ? [
-                  new Paragraph({
-                    children: [new TextRun({ text: contactLine, size: 20, color: '555555', font: fontFamily })],
-                    alignment: AlignmentType.CENTER,
-                    spacing: { after: 60 },
-                  }),
-                ]
-              : []),
+            ...headerChildren,
             new Table({
               width: { size: 100, type: WidthType.PERCENTAGE },
               layout: TableLayoutType.FIXED,
@@ -1097,7 +1247,7 @@ If you understand, return the single JSON object now.`,
                     new TableCell({
                       width: { size: 100, type: WidthType.PERCENTAGE },
                       borders: {
-                        top: { style: BorderStyle.SINGLE, size: 18, color: '000000' },
+                        top: { style: BorderStyle.SINGLE, size: 18, color: theme.text },
                         bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
                         left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
                         right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
@@ -1109,7 +1259,8 @@ If you understand, return the single JSON object now.`,
                 }),
               ],
             }),
-            new Paragraph({ text: '', spacing: { before: 16, after: 40 } }),
+            // header spacer already added for split layout; for others keep existing rhythm
+            ...(resumeHeaderLayoutId === 'split' ? [] : [new Paragraph({ text: '', spacing: { before: 16, after: 40 } })]),
             sectionHeading('SUMMARY'),
             new Paragraph({
               children: buildHighlightedRuns(draft.summary, 21),
@@ -1140,7 +1291,7 @@ If you understand, return the single JSON object now.`,
               experienceLine(
                 item.company || 'Company',
                 [item.location, workModeLabel(item.workMode)].filter(Boolean).join(' | '),
-                { leftColor: '1f4e79', leftSize: 21, rightSize: 19 },
+                { leftColor: theme.accent, leftSize: 21, rightSize: 19 },
               ),
               ...item.bullets.map((bullet) => bulletLine(bullet)),
               new Paragraph({ text: '' }),
@@ -1154,7 +1305,7 @@ If you understand, return the single JSON object now.`,
                       text: `${edu.degree} ${edu.field ? `in ${edu.field}` : ''}`.trim(),
                       bold: true,
                       size: 21,
-                      color: '111111',
+                      color: theme.text,
                       font: fontFamily,
                     }),
                   ],
@@ -1178,6 +1329,37 @@ If you understand, return the single JSON object now.`,
       ],
     })
 
+    const pdfWork = draft.workHistory.map((item) => ({
+      title: item.title || 'Role',
+      dateRange: `${monthToLabel(item.start)} - ${
+        item.end === 'Present' ? 'Present' : monthToLabel(item.end)
+      }`,
+      company: item.company || 'Company',
+      companyMeta: [item.location, workModeLabel(item.workMode)].filter(Boolean).join(' | '),
+      bullets: item.bullets,
+    }))
+    const pdfEdu = draft.education.map((edu) => ({
+      headline: `${edu.degree} ${edu.field ? `in ${edu.field}` : ''}`.trim(),
+      meta: [
+        [edu.school, edu.location].filter(Boolean).join(' | '),
+        `${monthToLabel(edu.start)} - ${edu.end === 'Present' ? 'Present' : monthToLabel(edu.end)}`,
+      ]
+        .filter(Boolean)
+        .join(' | '),
+    }))
+    const pdfBlob = buildResumePdfBlob({
+      fullName,
+      titleLine,
+      locationLine,
+      contactLine,
+      summary: draft.summary,
+      displaySkills,
+      workHistory: pdfWork,
+      education: pdfEdu,
+      theme: resumeTheme.pdf,
+      headerLayout: resumeHeaderLayoutId,
+    })
+
     const blob = await Packer.toBlob(doc)
     const fullNameSlug = sanitizeFilePart(buildCandidateFullName(profile), 'candidate')
     const roleSlug = sanitizeFilePart(jobTitle || profile?.role_title || '', 'role')
@@ -1192,12 +1374,17 @@ If you understand, return the single JSON object now.`,
       await resumeWritable.write(blob)
       await resumeWritable.close()
 
+      const pdfHandle = await folderHandle.getFileHandle('resume.pdf', { create: true })
+      const pdfWritable = await pdfHandle.createWritable()
+      await pdfWritable.write(pdfBlob)
+      await pdfWritable.close()
+
       const coverHandle = await folderHandle.getFileHandle('coverletter.txt', { create: true })
       const coverWritable = await coverHandle.createWritable()
       await coverWritable.write(new Blob([coverText], { type: 'text/plain;charset=utf-8' }))
       await coverWritable.close()
 
-      toast.success(`Saved resume and cover letter to ${folderName}`)
+      toast.success(`Saved resume (DOCX + PDF), cover letter to ${folderName}`)
       return
     } catch {
       // writing to persisted handle failed - instruct user to reselect
@@ -1221,7 +1408,9 @@ If you understand, return the single JSON object now.`,
           </div>
         </div>
         <p className="mt-3 text-xs text-slate-400">
-          Generate a resume DOCX and a cover letter TXT using your saved profile.
+          Download saves <strong className="text-slate-200">resume.docx</strong>,{' '}
+          <strong className="text-slate-200">resume.pdf</strong>, and{' '}
+          <strong className="text-slate-200">coverletter.txt</strong> into a subfolder.
         </p>
       </div>
 
@@ -1282,7 +1471,79 @@ If you understand, return the single JSON object now.`,
                 className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
               />
             </label>
+            <label className="text-xs font-medium text-slate-300">
+              Resume style
+              <select
+                value={resumeStyleId}
+                onChange={(event) => setResumeStyleId(getResumeTheme(event.target.value).id)}
+                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
+              >
+                {Object.values(RESUME_THEMES).map((theme) => (
+                  <option key={theme.id} value={theme.id}>
+                    {theme.label}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block font-normal text-slate-500">
+                Used for both DOCX and PDF downloads. Saved per user in this browser.
+              </span>
+            </label>
+            <label className="text-xs font-medium text-slate-300">
+              Header layout
+              <select
+                value={resumeHeaderLayoutId}
+                onChange={(event) => setResumeHeaderLayoutId(getResumeHeaderLayout(event.target.value))}
+                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
+              >
+                {Object.values(RESUME_HEADER_LAYOUTS).map((layout) => (
+                  <option key={layout.id} value={layout.id}>
+                    {layout.label}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block font-normal text-slate-500">
+                Controls alignment/arrangement of name + contact info. Saved per user in this browser.
+              </span>
+            </label>
+            <label className="text-xs font-medium text-slate-300 md:col-span-2">
+              Resume prompt focus
+              <select
+                value={resumeJobType}
+                onChange={(event) => {
+                  const next = event.target.value
+                  setResumeJobType(isResumeJobTypeId(next) ? next : 'default')
+                  markUnsaved()
+                }}
+                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
+              >
+                {RESUME_JOB_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <span className="mt-1 block font-normal text-slate-500">
+                Default keeps the original general prompt. Select Custom prompt to enable manual custom AI instructions.
+              </span>
+            </label>
           </div>
+          <label className="mt-3 block text-xs font-medium text-slate-300">
+            Custom AI instructions (optional)
+            <textarea
+              value={customPromptInstructions}
+              onChange={(event) => {
+                setCustomPromptInstructions(event.target.value)
+                markUnsaved()
+              }}
+              disabled={!isCustomPromptEnabled}
+              rows={4}
+              placeholder="e.g. Emphasize leadership and mentoring; keep bullets under 40 words; prefer UK spelling; mention ISO 27001 only if in profile..."
+              className="mt-2 w-full resize-y rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-3 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 hide-scrollbar"
+            />
+            <span className="mt-1 block font-normal text-slate-500">
+              Enabled only when Resume prompt focus is set to Custom prompt. Structured JSON rules still apply.
+            </span>
+          </label>
           <textarea
             value={notes}
             onChange={(event) => {

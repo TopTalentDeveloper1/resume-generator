@@ -1,0 +1,172 @@
+import type { UserRole, WorkMode } from '../types'
+
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export interface Database {
+  public: {
+    Tables: {
+      profiles: {
+        Row: {
+          id: string
+          first_name: string | null
+          middle_name: string | null
+          last_name: string | null
+          role_title: string | null
+          location: string | null
+          email: string
+          linkedin_url: string | null
+          phone_number: string | null
+          approved_status: boolean
+          role: UserRole
+        }
+        Insert: {
+          id: string
+          email: string
+          first_name?: string | null
+          middle_name?: string | null
+          last_name?: string | null
+          role_title?: string | null
+          location?: string | null
+          linkedin_url?: string | null
+          phone_number?: string | null
+          approved_status?: boolean
+          role?: UserRole
+        }
+        Update: {
+          id?: string
+          first_name?: string | null
+          middle_name?: string | null
+          last_name?: string | null
+          role_title?: string | null
+          location?: string | null
+          email?: string
+          linkedin_url?: string | null
+          phone_number?: string | null
+          approved_status?: boolean
+          role?: UserRole
+        }
+        Relationships: []
+      }
+      companies: {
+        Row: {
+          id: string
+          profile_id: string
+          company_name: string
+          start_date: string | null
+          end_date: string | null
+          title: string | null
+          is_current: boolean
+          work_mode: WorkMode
+          location: string | null
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          company_name: string
+          start_date?: string | null
+          end_date?: string | null
+          title?: string | null
+          is_current?: boolean
+          work_mode: WorkMode
+          location?: string | null
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          company_name?: string
+          start_date?: string | null
+          end_date?: string | null
+          title?: string | null
+          is_current?: boolean
+          work_mode?: WorkMode
+          location?: string | null
+        }
+        Relationships: []
+      }
+      educations: {
+        Row: {
+          id: string
+          profile_id: string
+          school_name: string
+          degree: string | null
+          field_of_study: string | null
+          start_date: string | null
+          end_date: string | null
+          is_current: boolean
+          location: string | null
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          school_name: string
+          degree?: string | null
+          field_of_study?: string | null
+          start_date?: string | null
+          end_date?: string | null
+          is_current?: boolean
+          location?: string | null
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          school_name?: string
+          degree?: string | null
+          field_of_study?: string | null
+          start_date?: string | null
+          end_date?: string | null
+          is_current?: boolean
+          location?: string | null
+        }
+        Relationships: []
+      }
+      applied_jobs: {
+        Row: {
+          id: string
+          profile_id: string
+          company_name: string | null
+          job_title: string | null
+          job_description: string
+          resume_name: string
+          cover_letter_name: string
+          skills: string[]
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          company_name?: string | null
+          job_title?: string | null
+          job_description: string
+          resume_name: string
+          cover_letter_name: string
+          skills?: string[]
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          company_name?: string | null
+          job_title?: string | null
+          job_description?: string
+          resume_name?: string
+          cover_letter_name?: string
+          skills?: string[]
+          created_at?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: Record<string, never>
+    Functions: Record<string, never>
+    Enums: {
+      user_role: UserRole
+      work_mode: WorkMode
+    }
+    CompositeTypes: Record<string, never>
+  }
+}
