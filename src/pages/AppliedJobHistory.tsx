@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabaseClient'
 import { fetchAppliedJobsPage } from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
 import type { AppliedJob } from '../types'
+import { applicationStatusLabel, applicationStatusPillClass } from '../lib/applicationStatus'
 import LoadingSpinner from '../components/LoadingSpinner'
 import toast from 'react-hot-toast'
 
@@ -135,6 +136,7 @@ export default function AppliedJobHistory() {
                       <tr>
                         <th className="px-3 py-2">Saved as</th>
                         <th className="px-3 py-2">Company</th>
+                        <th className="px-3 py-2">Status</th>
                         {profile?.role === 'admin' && <th className="px-3 py-2">User</th>}
                         <th className="px-3 py-2 text-right">Action</th>
                       </tr>
@@ -162,6 +164,13 @@ export default function AppliedJobHistory() {
                               <div className="text-xs text-slate-400">
                                 Applied {formatDate(entry.created_at)}
                               </div>
+                            </td>
+                            <td className="px-3 py-3 text-slate-300">
+                              <span
+                                className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-medium ${applicationStatusPillClass(entry.status)}`}
+                              >
+                                {applicationStatusLabel(entry.status)}
+                              </span>
                             </td>
                             {profile?.role === 'admin' && (
                               <td className="px-3 py-3 text-slate-300">

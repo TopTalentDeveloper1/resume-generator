@@ -2,6 +2,20 @@ export type UserRole = 'user' | 'admin'
 
 export type WorkMode = 'remote' | 'hybrid' | 'onsite'
 
+export type ApplicationStatus =
+  | 'applied'
+  | 'screening'
+  | 'intro_call'
+  | 'take_home'
+  | 'assessment'
+  | 'technical'
+  | 'behavioral'
+  | 'final_round'
+  | 'offer'
+  | 'rejected'
+  | 'failed'
+  | 'withdrawn'
+
 export type Profile = {
   id: string
   first_name: string | null
@@ -44,6 +58,7 @@ export type AppliedJob = {
   id: string
   profile_id: string
   folder_name: string
+  status: ApplicationStatus
   company_name?: string | null
   job_title?: string | null
   job_description: string

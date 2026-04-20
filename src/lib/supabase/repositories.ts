@@ -14,7 +14,7 @@ const educationColumns =
   'id, profile_id, school_name, degree, field_of_study, start_date, end_date, is_current, location' as const
 
 export const appliedJobsWithProfileSelect =
-  'id, profile_id, folder_name, company_name, job_title, job_description, skills, created_at, profiles(first_name,last_name,email)' as const
+  'id, profile_id, folder_name, status, company_name, job_title, job_description, skills, created_at, profiles(first_name,last_name,email)' as const
 
 export async function fetchProfileByUserId(client: Supabase, userId: string) {
   return client.from('profiles').select(profileColumns).eq('id', userId).maybeSingle()
@@ -187,6 +187,21 @@ export async function fetchAppliedJobDetail(
   }
 
   return query.single()
+}
+
+export async function updateAppliedJob(
+  client: Supabase,
+  id: string,
+  patch: Database['public']['Tables']['applied_jobs']['Update'],
+  opts: { profileId: string | undefined; isAdmin: boolean },
+) {
+  let query = client.from('applied_jobs').update(patch).eq('id', id)
+
+  if (!opts.isAdmin) {
+    query = query.eq('profile_id', opts.profileId ?? '')
+  }
+
+  return query.select(appliedJobsWithProfileSelect).single()
 }
 
 export function mapCompaniesToApp(rows: Database['public']['Tables']['companies']['Row'][] | null): Company[] {

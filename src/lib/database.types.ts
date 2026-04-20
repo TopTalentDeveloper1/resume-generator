@@ -1,4 +1,4 @@
-import type { UserRole, WorkMode } from '../types'
+import type { ApplicationStatus, UserRole, WorkMode } from '../types'
 
 export type Json =
   | string
@@ -130,6 +130,7 @@ export interface Database {
           id: string
           profile_id: string
           folder_name: string
+          status: ApplicationStatus
           company_name: string | null
           job_title: string | null
           job_description: string
@@ -140,6 +141,7 @@ export interface Database {
           id?: string
           profile_id: string
           folder_name: string
+          status?: ApplicationStatus
           company_name?: string | null
           job_title?: string | null
           job_description: string
@@ -149,6 +151,7 @@ export interface Database {
           id?: string
           profile_id?: string
           folder_name?: string
+          status?: ApplicationStatus
           company_name?: string | null
           job_title?: string | null
           job_description?: string
@@ -163,6 +166,7 @@ export interface Database {
     Enums: {
       user_role: UserRole
       work_mode: WorkMode
+      application_status: ApplicationStatus
     }
     CompositeTypes: Record<string, never>
   }

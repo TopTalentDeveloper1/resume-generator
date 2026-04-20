@@ -836,6 +836,7 @@ export default function ResumeBuilder() {
     const { error: insertError } = await insertAppliedJob(supabase, {
       profile_id: profile.id,
       folder_name: fileNames.folderName,
+      status: 'applied',
       company_name: resolvedCompanyName || null,
       job_title: resolvedJobTitle || null,
       job_description: notes.trim(),
