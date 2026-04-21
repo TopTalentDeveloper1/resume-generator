@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiExternalLink, FiFileText, FiFilter, FiSearch, FiUser } from 'react-icons/fi'
+import { FiCalendar, FiExternalLink, FiFileText, FiFilter, FiSearch, FiUser } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import { fetchAppliedJobsPage } from '../lib/supabase/repositories'
@@ -41,6 +41,8 @@ export default function AppliedJobHistory() {
   const [entries, setEntries] = useState<AppliedJobRow[]>([])
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [createdFrom, setCreatedFrom] = useState('')
+  const [createdTo, setCreatedTo] = useState('')
   const [loading, setLoading] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
@@ -71,6 +73,8 @@ export default function AppliedJobHistory() {
       isAdmin: profile?.role === 'admin',
       search: term,
       statusFilter: statusFilter.trim() || null,
+      createdFrom: createdFrom.trim() || null,
+      createdTo: createdTo.trim() || null,
     })
     if (fetchError) {
       toast.error(fetchError.message)
@@ -88,7 +92,7 @@ export default function AppliedJobHistory() {
       setTotalCount(count ?? 0)
     }
     setLoading(false)
-  }, [page, pageSize, profile?.id, profile?.role, search, statusFilter])
+  }, [createdFrom, createdTo, page, pageSize, profile?.id, profile?.role, search, statusFilter])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -144,6 +148,39 @@ export default function AppliedJobHistory() {
                 className="min-w-0 flex-1 bg-transparent text-sm text-app-fg placeholder:text-app-fg-muted/70 focus:outline-none"
               />
             </div>
+          </div>
+          <div className="grid w-full grid-cols-2 gap-3 lg:w-auto lg:grid-cols-[10.5rem_10.5rem]">
+            <label className="block">
+              <span className="ui-field-label mb-1.5">
+                <FiCalendar className="text-app-fg-muted" aria-hidden />
+                From
+              </span>
+              <input
+                type="date"
+                value={createdFrom}
+                onChange={(event) => {
+                  setCreatedFrom(event.target.value)
+                  setPage(1)
+                }}
+                className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
+              />
+            </label>
+            <label className="block">
+              <span className="ui-field-label mb-1.5">
+                <FiCalendar className="text-app-fg-muted" aria-hidden />
+                To
+              </span>
+              <input
+                type="date"
+                value={createdTo}
+                onChange={(event) => {
+                  setCreatedTo(event.target.value)
+                  setPage(1)
+                }}
+                min={createdFrom || undefined}
+                className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
+              />
+            </label>
           </div>
           <div className="w-full shrink-0 lg:max-w-xs lg:flex-initial">
             <div className="ui-field-label mb-1.5">

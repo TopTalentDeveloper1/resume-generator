@@ -118,6 +118,10 @@ export async function fetchAppliedJobsPage(
     search: string
     /** When set, restrict to this `applied_jobs.status` enum value */
     statusFilter?: string | null
+    /** Inclusive start date filter (YYYY-MM-DD) for `created_at` */
+    createdFrom?: string | null
+    /** Inclusive end date filter (YYYY-MM-DD) for `created_at` */
+    createdTo?: string | null
   },
 ) {
   const term = sanitizeSearchForOrFilter(opts.search)
@@ -160,6 +164,39 @@ export async function fetchAppliedJobsPage(
   const status = opts.statusFilter?.trim()
   if (status) {
     query = query.eq('status', status as ApplicationStatus)
+  }
+
+  const parseDateOnly = (value: string) => {
+    const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+    if (!match) return null
+    const year = Number(match[1])
+    const month = Number(match[2])
+    const day = Number(match[3])
+    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null
+    return { year, month, day }
+  }
+
+  const createdFrom = opts.createdFrom?.trim()
+  if (createdFrom) {
+    const parsed = parseDateOnly(createdFrom)
+    if (parsed) {
+      // Use UTC midnight so results are stable across client timezones.
+      query = query.gte(
+        'created_at',
+        `${String(parsed.year).padStart(4, '0')}-${String(parsed.month).padStart(2, '0')}-${String(parsed.day).padStart(2, '0')}T00:00:00.000Z`,
+      )
+    }
+  }
+
+  const createdTo = opts.createdTo?.trim()
+  if (createdTo) {
+    const parsed = parseDateOnly(createdTo)
+    if (parsed) {
+      // Inclusive end date by filtering to < next UTC midnight.
+      const nextDay = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day + 1, 0, 0, 0, 0))
+      query = query.lt('created_at', nextDay.toISOString())
+    }
   }
 
   if (term) {
