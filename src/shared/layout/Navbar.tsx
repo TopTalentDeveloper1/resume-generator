@@ -38,6 +38,7 @@ export default function Navbar() {
 
   if (!profile) return null
 
+  const displayName = (profile.first_name ?? '').trim() || 'Account'
   const isAdmin = profile.role === 'admin'
   const isPending = !profile.approved_status && !isAdmin
   const isHomeActive = location.pathname === '/' || location.pathname === '/pending'
@@ -106,7 +107,7 @@ export default function Navbar() {
             onClick={() => setIsMenuOpen((prev) => !prev)}
             className="cursor-pointer rounded-full px-3 py-1 text-sm font-medium text-app-fg-muted transition hover:bg-app-elevated hover:text-app-fg"
           >
-            {profile.first_name} {profile.last_name}
+            {displayName}
           </button>
           {isMenuOpen && (
             <div className="absolute left-0 top-full z-[70] mt-3 w-56 rounded-2xl border border-app-border bg-app-depth/95 p-2 shadow-2xl ring-1 ring-black/40 backdrop-blur-xl">
@@ -208,7 +209,7 @@ export default function Navbar() {
           </div>
           <div className="mt-4 rounded-2xl border border-app-border-subtle bg-app-elevated/70 p-3">
             <p className="text-xs font-semibold text-app-fg">
-              {profile.first_name} {profile.last_name}
+              {displayName}
             </p>
             <div className="mt-3 grid gap-1">
               <NavLink

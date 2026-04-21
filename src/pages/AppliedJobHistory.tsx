@@ -225,9 +225,11 @@ export default function AppliedJobHistory() {
                     </thead>
                     <tbody>
                       {entries.map((entry) => {
-                        const userLabel = [entry.profiles?.first_name, entry.profiles?.last_name]
-                          .filter(Boolean)
-                          .join(' ')
+                        const isSelf = Boolean(profile?.id && entry.profile_id === profile.id)
+                        const userLabel =
+                          (entry.profiles?.first_name ?? '').trim() ||
+                          (entry.profiles?.email ?? '').trim() ||
+                          'User'
                         const folderName = entry.folder_name
                         return (
                           <tr key={entry.id} className="ui-table-row">
@@ -254,9 +256,19 @@ export default function AppliedJobHistory() {
                             </td>
                             {profile?.role === 'admin' && (
                               <td className="px-3 py-3.5 text-app-fg-muted sm:px-4">
-                                <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-app-border-subtle bg-app-depth/60 px-3 py-1 text-xs text-app-fg">
-                                  <FiUser className="shrink-0 text-app-accent" />
-                                  <span className="truncate">{userLabel || entry.profiles?.email || 'Unknown user'}</span>
+                                <div
+                                  className={`inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${
+                                    isSelf
+                                      ? 'border-indigo-300/50 bg-indigo-500/25 text-indigo-50 ring-1 ring-indigo-400/30 shadow-[0_10px_22px_-14px_rgba(99,102,241,0.7)]'
+                                      : 'border-white/10 bg-slate-950/35 text-slate-200'
+                                  }`}
+                                >
+                                  <FiUser
+                                    className={`shrink-0 ${
+                                      isSelf ? 'text-indigo-200' : 'text-slate-300'
+                                    }`}
+                                  />
+                                  <span className="truncate">{userLabel}</span>
                                 </div>
                               </td>
                             )}
