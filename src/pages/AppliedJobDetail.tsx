@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { FiBriefcase, FiCopy, FiFileText, FiSave, FiUser } from 'react-icons/fi'
+import { FiBriefcase, FiCheck, FiCopy, FiFileText, FiSave, FiUser, FiX } from 'react-icons/fi'
 import { supabase } from '../lib/supabaseClient'
 import { fetchAppliedJobDetail, updateAppliedJob } from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
@@ -42,16 +42,33 @@ export default function AppliedJobDetail() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
+  const copyFeedbackTimerRef = useRef<number | null>(null)
+
+  const clearCopyFeedbackTimer = useCallback(() => {
+    if (copyFeedbackTimerRef.current != null) {
+      window.clearTimeout(copyFeedbackTimerRef.current)
+      copyFeedbackTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => () => clearCopyFeedbackTimer(), [clearCopyFeedbackTimer])
 
   const handleCopyJD = async (text: string) => {
-    if (!text) return
+    if (!text.trim()) return
+    clearCopyFeedbackTimer()
     try {
       await navigator.clipboard.writeText(text)
       setCopyStatus('copied')
-      window.setTimeout(() => setCopyStatus('idle'), 1500)
+      copyFeedbackTimerRef.current = window.setTimeout(() => {
+        setCopyStatus('idle')
+        copyFeedbackTimerRef.current = null
+      }, 2000)
     } catch {
       setCopyStatus('error')
-      window.setTimeout(() => setCopyStatus('idle'), 1500)
+      copyFeedbackTimerRef.current = window.setTimeout(() => {
+        setCopyStatus('idle')
+        copyFeedbackTimerRef.current = null
+      }, 2000)
     }
   }
 
@@ -237,30 +254,37 @@ export default function AppliedJobDetail() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleCopyJD(entry.job_description)}
+                  onClick={() => void handleCopyJD(entry.job_description ?? '')}
+                  disabled={!entry.job_description?.trim()}
                   aria-label={
                     copyStatus === 'copied'
                       ? 'Copied to clipboard'
                       : copyStatus === 'error'
-                        ? 'Copy failed'
+                        ? 'Copy failed, try again'
                         : 'Copy job description'
                   }
                   title={
                     copyStatus === 'copied'
                       ? 'Copied'
                       : copyStatus === 'error'
-                        ? 'Copy failed'
+                        ? 'Copy failed — click to try again'
                         : 'Copy job description'
                   }
-                  className={`inline-flex shrink-0 rounded-full border border-white/10 p-2.5 text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200 ${
+                  className={`inline-flex shrink-0 cursor-pointer rounded-full border border-white/10 p-2.5 text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/10 disabled:hover:text-slate-200 ${
                     copyStatus === 'copied'
-                      ? 'border-emerald-500/40 text-emerald-200'
+                      ? 'border-emerald-500/50 text-emerald-200 hover:border-emerald-400/60 hover:text-emerald-100'
                       : copyStatus === 'error'
-                        ? 'border-rose-500/40 text-rose-200'
+                        ? 'border-rose-500/50 text-rose-200 hover:border-rose-400/60 hover:text-rose-100'
                         : ''
                   }`}
                 >
-                  <FiCopy className="text-base" aria-hidden />
+                  {copyStatus === 'copied' ? (
+                    <FiCheck className="text-base" aria-hidden />
+                  ) : copyStatus === 'error' ? (
+                    <FiX className="text-base" aria-hidden />
+                  ) : (
+                    <FiCopy className="text-base" aria-hidden />
+                  )}
                 </button>
               </div>
               <p className="min-w-0 whitespace-pre-wrap break-words leading-relaxed text-slate-200 [overflow-wrap:anywhere]">
