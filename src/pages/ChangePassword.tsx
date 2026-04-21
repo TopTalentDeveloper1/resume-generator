@@ -67,14 +67,11 @@ export default function ChangePassword() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-6">
+    <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
       <div className="ui-card w-full max-w-lg">
         <div className="mb-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Security</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg">Change your password</h1>
-          <p className="mt-2 text-sm leading-relaxed text-app-fg-muted">
-            Enter your current password to confirm it’s you. Then set a strong new password.
-          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg text-center">Change your password</h1>
         </div>
         <form className="space-y-3" onSubmit={handleSubmit}>
           <label className="text-xs font-medium text-app-fg-muted">
@@ -122,9 +119,6 @@ export default function ChangePassword() {
                 {showNew ? <FiEyeOff /> : <FiEye />}
               </button>
             </div>
-            <p className="mt-2 text-[11px] text-app-fg-muted">
-              Use 8+ characters with uppercase, lowercase, number, and symbol.
-            </p>
           </label>
           <label className="text-xs font-medium text-app-fg-muted">
             Confirm new password <span className="text-red-400">*</span>
@@ -149,11 +143,11 @@ export default function ChangePassword() {
               </button>
             </div>
           </label>
-          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <button
               type="submit"
               disabled={loading}
-              className="ui-btn-primary min-w-[180px] rounded-2xl px-6 py-2.5 text-sm hover:-translate-y-0.5"
+              className="ui-btn-primary w-full justify-center rounded-2xl px-6 py-2.5 text-sm hover:-translate-y-0.5"
             >
               {loading ? (
                 <>
@@ -164,10 +158,7 @@ export default function ChangePassword() {
                 'Update password'
               )}
             </button>
-            <Link
-              to="/profile"
-              className="inline-flex items-center justify-center rounded-2xl px-4 py-2.5 text-sm font-semibold text-app-accent-bright transition hover:bg-app-elevated hover:text-app-fg"
-            >
+            <Link to="/profile" className="ui-btn-ghost w-full justify-center rounded-2xl px-6 py-2.5 text-sm">
               Back to profile
             </Link>
           </div>

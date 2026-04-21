@@ -17,7 +17,7 @@ import SignIn from './pages/SignIn'
 import SignUp from './pages/SignUp'
 
 function App() {
-  const { session, loading } = useAuth()
+  const { session, loading, profile } = useAuth()
 
   useEffect(() => {
     const root = document.documentElement
@@ -47,8 +47,14 @@ function App() {
     <div className="flex min-h-screen flex-col bg-transparent">
       {session && <Navbar />}
       <main
-        className={`flex min-h-0 flex-1 flex-col pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] ${
-          session ? 'pt-[calc(4.5rem+env(safe-area-inset-top,0px))]' : 'pt-[env(safe-area-inset-top,0px)]'
+        className={`flex min-h-0 flex-1 flex-col ${
+          session && profile
+            ? 'pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))]'
+            : 'pb-[env(safe-area-inset-bottom,0px)]'
+        } ${
+          session && profile
+            ? 'pt-[calc(4.5rem+env(safe-area-inset-top,0px))]'
+            : 'pt-[env(safe-area-inset-top,0px)]'
         }`}
       >
         <Routes>
@@ -135,7 +141,7 @@ function App() {
         <Route path="*" element={<Navigate to={session ? '/' : '/signin'} replace />} />
         </Routes>
       </main>
-      <Footer />
+      {session && profile && <Footer />}
     </div>
   )
 }

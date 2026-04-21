@@ -27,11 +27,7 @@ export default function SignIn() {
       <div className="ui-card w-full max-w-md">
         <div className="mb-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Welcome back</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg">Sign in</h1>
-          <p className="mt-2 text-sm leading-relaxed text-app-fg-muted">
-            Access your profile workspace and keep your resume details fresh. If you just registered,
-            confirm the email from Supabase first.
-          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg text-center">Login to your account</h1>
         </div>
         <form className="space-y-3" onSubmit={handleSubmit}>
           <label className="block text-xs font-medium text-app-fg-muted">

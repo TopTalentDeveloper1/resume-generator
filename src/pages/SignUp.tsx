@@ -208,11 +208,7 @@ export default function SignUp() {
       <div className="ui-card w-full max-w-2xl">
         <div className="mb-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Get started</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg">Create your account</h1>
-          <p className="mt-2 text-sm leading-relaxed text-app-fg-muted">
-            Admin approval is required before accessing the dashboard. If email confirmation is on in
-            Supabase, you&apos;ll verify your email right after signing up.
-          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg text-center">Create your account</h1>
         </div>
         <form className="grid gap-3 md:grid-cols-2" onSubmit={handleSubmit}>
           <label className="text-xs font-medium text-slate-300">
@@ -235,7 +231,7 @@ export default function SignUp() {
               name="middleName"
               value={form.middleName}
               onChange={handleChange}
-              placeholder="A."
+              placeholder="Alex"
               className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
             />
           </label>
@@ -342,9 +338,6 @@ export default function SignUp() {
                 {showPassword ? <FiEyeOff /> : <FiEye />}
               </button>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Use 8+ characters with uppercase, lowercase, number, and symbol.
-            </p>
           </label>
           <label className="text-xs font-medium text-slate-300">
             Confirm password <span className="text-red-400">*</span>

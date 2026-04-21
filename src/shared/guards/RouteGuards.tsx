@@ -15,8 +15,8 @@ export function RequireApproved({ children }: { children: ReactElement }) {
   if (!session) return <Navigate to="/signin" replace />
   if (!profile)
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-app-fg-muted">
-        Setting up your profile...
+      <div className="flex h-[100dvh] w-full items-center justify-center overflow-hidden px-6 text-center text-sm text-app-fg-muted">
+        <span className="max-w-md">Setting up your profile…</span>
       </div>
     )
   if (!profile.approved_status && profile.role !== 'admin') {
@@ -41,8 +41,8 @@ export function RequireAdmin({ children }: { children: ReactElement }) {
   if (!session) return <Navigate to="/signin" replace />
   if (!profile)
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-app-fg-muted">
-        Setting up your admin profile...
+      <div className="flex h-[100dvh] w-full items-center justify-center overflow-hidden px-6 text-center text-sm text-app-fg-muted">
+        <span className="max-w-md">Setting up your admin profile…</span>
       </div>
     )
   if (profile.role !== 'admin') return <Navigate to="/" replace />
