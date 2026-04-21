@@ -1,0 +1,103 @@
+/**
+ * App design tokens (Tailwind v4 @theme) + base canvas.
+ * Import after `@import "tailwindcss"` in index.css.
+ * Surfaces: cool blue-violet depth (less flat-black / “sleepy” than pure slate-950).
+ */
+@theme {
+  --color-app-canvas: #070b14;
+  --color-app-surface: #0e1628;
+  --color-app-elevated: #131d33;
+  --color-app-depth: #1a2742;
+  --color-app-border: #2a3a5c;
+  --color-app-border-subtle: #22314d;
+  --color-app-fg: #eef2ff;
+  --color-app-fg-muted: #94a3c8;
+  --color-app-accent: #8b9dff;
+  --color-app-accent-bright: #b4c0ff;
+  --shadow-app-card: 0 24px 56px -28px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(99 102 241 / 0.08);
+  --shadow-app-soft: 0 12px 36px -18px rgb(0 0 0 / 0.45);
+  --shadow-app-glow: 0 0 80px -20px rgb(99 102 241 / 0.12);
+  /** Legacy name used across pages */
+  --shadow-soft: 0 10px 30px -12px rgba(15, 23, 42, 0.35);
+}
+
+@layer base {
+  :root {
+    font-family: 'Inter', system-ui, sans-serif;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--color-app-fg);
+    background-color: #050811;
+    /** Fixed layers so scroll feels “deep”; cool indigo / cyan / violet wash + soft vignette */
+    background-image:
+      radial-gradient(ellipse 120% 70% at 50% -25%, rgba(99, 102, 241, 0.2), transparent 55%),
+      radial-gradient(900px circle at 100% 35%, rgba(34, 211, 238, 0.09), transparent 50%),
+      radial-gradient(800px circle at 0% 75%, rgba(139, 92, 246, 0.08), transparent 52%),
+      radial-gradient(ellipse 80% 60% at 50% 120%, rgba(15, 23, 42, 0.55), transparent 55%),
+      linear-gradient(168deg, #050811 0%, #0a1022 38%, #0c162c 68%, #070d18 100%);
+    background-attachment: fixed;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+}
+
+@layer components {
+  .ui-page {
+    @apply mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10;
+  }
+
+  .ui-page-narrow {
+    @apply mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 sm:py-10;
+  }
+
+  .ui-page-admin {
+    @apply mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10;
+  }
+
+  .ui-card {
+    @apply rounded-3xl border border-app-border bg-app-surface/[0.97] p-5 shadow-app-card ring-1 ring-white/[0.04] backdrop-blur-md sm:p-6;
+  }
+
+  .ui-toolbar {
+    @apply relative z-10 mb-5 rounded-2xl border border-app-border-subtle bg-app-elevated/[0.92] p-4 shadow-app-soft ring-1 ring-white/[0.03] backdrop-blur-md sm:p-5;
+  }
+
+  .ui-field-label {
+    @apply mb-1.5 flex items-center gap-1.5 text-xs font-medium text-app-fg-muted;
+  }
+
+  .ui-input-wrap {
+    @apply flex items-center gap-2 rounded-2xl border border-app-border-subtle bg-app-elevated/80 px-3 py-2.5 transition focus-within:border-app-accent/45 focus-within:ring-2 focus-within:ring-app-accent/20;
+  }
+
+  .ui-table-wrap {
+    @apply overflow-x-auto rounded-2xl border border-app-border-subtle bg-app-depth/50;
+  }
+
+  .ui-table {
+    @apply w-full border-separate border-spacing-y-2 text-left text-xs text-app-fg;
+  }
+
+  .ui-table-head {
+    @apply text-[11px] uppercase tracking-wide text-app-fg-muted;
+  }
+
+  .ui-table-row {
+    @apply rounded-2xl bg-app-elevated/55 transition hover:bg-app-elevated/90;
+  }
+
+  .ui-btn-ghost {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-app-border-subtle px-3 py-1.5 text-xs font-semibold text-app-fg transition hover:border-app-accent/40 hover:text-app-accent-bright;
+  }
+
+  .ui-btn-primary {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent bg-indigo-500/85 px-4 py-2.5 text-xs font-semibold text-white shadow-app-soft transition hover:bg-indigo-500 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50;
+  }
+}

@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient'
 import * as db from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
 import type { Profile } from '../types'
-import LoadingSpinner from '../components/LoadingSpinner'
+import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import toast from 'react-hot-toast'
 
 export default function Admin() {
@@ -106,12 +106,12 @@ export default function Admin() {
   }, [])
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-10">
+    <div className="ui-page-admin">
       <div className="mb-6 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div>
-          <p className="text-xs font-semibold text-indigo-300">Admin</p>
-          <h1 className="text-2xl font-semibold text-white">User management</h1>
-          <p className="mt-2 text-xs text-slate-400">
+          <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Admin</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg">User management</h1>
+          <p className="mt-2 max-w-2xl text-sm text-app-fg-muted">
             Approve, disapprove, or remove users. Deleting removes the profile and cascades related data.
           </p>
         </div>
@@ -120,7 +120,7 @@ export default function Admin() {
             type="button"
             onClick={fetchProfiles}
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200 disabled:cursor-not-allowed disabled:opacity-60"
+            className="ui-btn-ghost disabled:pointer-events-none disabled:opacity-60"
           >
             {loading ? (
               <>
@@ -143,23 +143,22 @@ export default function Admin() {
           </button>
         </div>
       </div>
-      <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur">
+      <div className="ui-card">
         {loading ? (
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <LoadingSpinner label="Loading users" className="border-slate-400/40 border-t-slate-400" />
+          <div className="flex items-center gap-2 text-xs text-app-fg-muted">
+            <LoadingSpinner label="Loading users" />
             Loading users...
           </div>
         ) : (
           <div className="space-y-4">
-            {error && <p className="text-xs text-rose-500">{error}</p>}
             {visibleProfiles.length === 0 ? (
               <p className="text-xs text-slate-400">
                 {error ? 'Unable to load users.' : 'Click refresh to load users.'}
               </p>
             ) : (
-              <div className="overflow-x-auto app-scrollbar">
-                <table className="w-full border-separate border-spacing-y-2 text-left text-xs text-slate-200">
-                  <thead className="text-[11px] uppercase text-slate-400">
+              <div className="ui-table-wrap app-scrollbar p-1 sm:p-2">
+                <table className="ui-table">
+                  <thead className="ui-table-head">
                     <tr>
                       <th className="px-3 py-2">
                         <input
@@ -180,7 +179,7 @@ export default function Admin() {
                     {visibleProfiles.map((profile) => {
                       const isSelf = profile.id === currentUserId
                       return (
-                        <tr key={profile.id} className="rounded-2xl bg-slate-900/50">
+                        <tr key={profile.id} className="ui-table-row">
                           <td className="px-3 py-3">
                             <input
                               type="checkbox"
@@ -263,7 +262,7 @@ export default function Admin() {
           </div>
         )}
       </div>
-      <p className="mt-4 text-xs text-slate-400">
+      <p className="mt-4 text-xs leading-relaxed text-app-fg-muted">
         Note: Admin accounts are hidden here and cannot be deleted from this view. Deleting users
         removes their profile and related rows (companies, education, applied jobs). Auth users must be removed separately (service role
         or dashboard).

@@ -25,8 +25,8 @@ import {
   WidthType,
 } from 'docx'
 import { useAuth } from '../hooks/useAuth'
-import LoadingSpinner from '../components/LoadingSpinner'
-import { CustomSelect } from '../components/CustomSelect'
+import { CustomSelect } from '@/shared/ui/CustomSelect'
+import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import toast from 'react-hot-toast'
 import { supabase } from '../lib/supabaseClient'
 import { insertAppliedJob } from '../lib/supabase/repositories'
@@ -230,7 +230,6 @@ export default function ResumeBuilder() {
   const [isSaving, setIsSaving] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
   const [hasGenerated, setHasGenerated] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [skillInput, setSkillInput] = useState('')
   const [downloadHandle, setDownloadHandle] = useState<FileSystemDirectoryHandle | null>(null)
   const [downloadHandleName, setDownloadHandleName] = useState<string | null>(null)
@@ -412,7 +411,7 @@ export default function ResumeBuilder() {
         setDownloadHandle(dir)
         const name = (dir as unknown as { name?: string }).name ?? null
         setDownloadHandleName(name)
-        toast.success(name ? `Download folder set: ${name}` : 'Download folder saved')
+        toast.success(name ? `Save location: ${name}` : 'Save location updated')
       }
     } catch {
       // user cancelled or not supported
@@ -427,7 +426,7 @@ export default function ResumeBuilder() {
     }
     setDownloadHandle(null)
     setDownloadHandleName(null)
-    toast.success('Saved download folder cleared')
+    toast.success('Save location cleared')
   }
 
   const markUnsaved = () => {
@@ -449,7 +448,6 @@ export default function ResumeBuilder() {
     setJobTitle('')
     setResumeJobType('default')
     setCustomPromptInstructions('')
-    setError(null)
     setIsSaved(false)
     setIsDraftDirty(false)
     setHasGenerated(false)
@@ -464,28 +462,24 @@ export default function ResumeBuilder() {
   const handleGenerate = async () => {
     if (!companies || companies.length === 0) {
       const msg = 'Please add at least one company before generating.'
-      setError(msg)
       toast.error(msg)
       return
     }
 
     if (!educations || educations.length === 0) {
       const msg = 'Please add at least one education entry before generating.'
-      setError(msg)
       toast.error(msg)
       return
     }
 
     if (!companyName.trim()) {
       const msg = 'Please enter a company name before generating.'
-      setError(msg)
       toast.error(msg)
       return
     }
 
     if (!jobTitle.trim()) {
       const msg = 'Please enter a job title before generating.'
-      setError(msg)
       toast.error(msg)
       return
     }
@@ -493,18 +487,15 @@ export default function ResumeBuilder() {
     const jdLength = notes.trim().length
     if (jdLength < 100) {
       const msg = 'Job description must be at least 100 characters.'
-      setError(msg)
       toast.error(msg)
       return
     }
 
     setIsGenerating(true)
-    setError(null)
 
     const apiKey = import.meta.env.VITE_OPENAI_API_KEY as string | undefined
     if (!apiKey) {
       const msg = 'Missing OpenAI API key. Please add it to your environment variables.'
-      setError(msg)
       toast.error(msg)
       setIsGenerating(false)
       return
@@ -786,7 +777,6 @@ export default function ResumeBuilder() {
       setHasGenerated(true)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to generate content.'
-      setError(message)
       toast.error(message)
       updateDraft((prev) => buildMockResume(prev, profile))
       setHasGenerated(true)
@@ -799,37 +789,31 @@ export default function ResumeBuilder() {
     if (isSaved || isSaving) return
     if (!hasGenerated) {
       const msg = 'Please generate a resume before saving.'
-      setError(msg)
       toast.error(msg)
       return
     }
     if (!profile?.id) {
       const msg = 'Unable to save without a profile.'
-      setError(msg)
       toast.error(msg)
       return
     }
     if (!companyName.trim()) {
       const msg = 'Please enter a company name before saving.'
-      setError(msg)
       toast.error(msg)
       return
     }
     if (!jobTitle.trim()) {
       const msg = 'Please enter a job title before saving.'
-      setError(msg)
       toast.error(msg)
       return
     }
     if (!notes.trim()) {
       const msg = 'Please add a job description before saving.'
-      setError(msg)
       toast.error(msg)
       return
     }
 
     setIsSaving(true)
-    setError(null)
     const resolvedCompanyName = companyName.trim()
     const resolvedJobTitle = jobTitle.trim()
     const fileNames = buildFileNames(profile, resolvedCompanyName, resolvedJobTitle)
@@ -844,7 +828,6 @@ export default function ResumeBuilder() {
     })
 
     if (insertError) {
-      setError(insertError.message)
       toast.error(insertError.message)
       setIsSaving(false)
       return
@@ -866,7 +849,7 @@ export default function ResumeBuilder() {
   const handleDownloadResume = async () => {
     // Require user to choose a download folder explicitly
     if (!downloadHandle) {
-      toast.error('Please choose the folder which saves resume and cover letter')
+      toast.error('Pick a folder with Save as… (Chrome or Edge).')
       return
     }
     const fullName = buildCandidateFullName(profile)
@@ -1387,7 +1370,7 @@ export default function ResumeBuilder() {
       return
     } catch {
       // writing to persisted handle failed - instruct user to reselect
-      toast.error('Unable to write to the selected folder. Please choose the folder again.')
+      toast.error('Couldn’t save there. Use Save as… to pick the folder again.')
       return
     }
   }
@@ -1395,26 +1378,26 @@ export default function ResumeBuilder() {
   // cover-letter-specific handler removed: downloads now bundled with `handleDownloadResume`
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-10">
-      <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-6 shadow-soft backdrop-blur">
+    <div className="ui-page-admin">
+      <div className="ui-card">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/40">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/35 to-cyan-500/15 text-indigo-100 ring-1 ring-app-accent/35">
             <FiFileText className="text-base" />
           </div>
           <div>
-            <p className="text-xs font-semibold text-indigo-300">Resume tools</p>
-            <h1 className="text-2xl font-semibold text-white">Resume & Cover Letter</h1>
+            <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Resume tools</p>
+            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-app-fg">Resume & Cover Letter</h1>
           </div>
         </div>
-        <p className="mt-3 text-xs text-slate-400">
-          Download saves <strong className="text-slate-200">resume.docx</strong>,{' '}
-          <strong className="text-slate-200">resume.pdf</strong>, and{' '}
-          <strong className="text-slate-200">coverletter.txt</strong> into a subfolder.
+        <p className="mt-3 text-sm leading-relaxed text-app-fg-muted">
+          Download saves <strong className="text-app-fg">resume.docx</strong>,{' '}
+          <strong className="text-app-fg">resume.pdf</strong>, and <strong className="text-app-fg">coverletter.txt</strong>{' '}
+          into a subfolder.
         </p>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_1fr]">
-        <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur lg:col-span-2">
+        <section className="ui-card lg:col-span-2">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-white">Generation notes</h2>
             <div className="flex items-center gap-2">
@@ -1447,15 +1430,15 @@ export default function ResumeBuilder() {
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             <label className="text-xs font-medium text-slate-300">
-              Company name <span className="text-red-400">*</span>
+              Company <span className="text-red-400">*</span>
               <input
                 value={companyName}
                 onChange={(event) => {
                   setCompanyName(event.target.value)
                   markUnsaved()
                 }}
-                placeholder="Acme Inc"
-                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
+                placeholder="e.g. Acme Corp"
+                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
               />
             </label>
             <label className="text-xs font-medium text-slate-300">
@@ -1466,8 +1449,8 @@ export default function ResumeBuilder() {
                   setJobTitle(event.target.value)
                   markUnsaved()
                 }}
-                placeholder="Senior Frontend Engineer"
-                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
+                placeholder="e.g. Senior Engineer"
+                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
               />
             </label>
             <label className="text-xs font-medium text-slate-300">
@@ -1481,9 +1464,6 @@ export default function ResumeBuilder() {
                   label: theme.label,
                 }))}
               />
-              <span className="mt-1 block font-normal text-slate-500">
-                Used for both DOCX and PDF downloads. Saved per user in this browser.
-              </span>
             </label>
             <label className="text-xs font-medium text-slate-300">
               Header layout
@@ -1496,9 +1476,6 @@ export default function ResumeBuilder() {
                   label: layout.label,
                 }))}
               />
-              <span className="mt-1 block font-normal text-slate-500">
-                Controls alignment/arrangement of name + contact info. Saved per user in this browser.
-              </span>
             </label>
             <label className="text-xs font-medium text-slate-300 md:col-span-2">
               Resume prompt focus
@@ -1514,13 +1491,10 @@ export default function ResumeBuilder() {
                   label: opt.label,
                 }))}
               />
-              <span className="mt-1 block font-normal text-slate-500">
-                Default keeps the original general prompt. Select Custom prompt to enable manual custom AI instructions.
-              </span>
             </label>
           </div>
           <label className="mt-3 block text-xs font-medium text-slate-300">
-            Custom AI instructions (optional)
+            Custom instructions (optional)
             <textarea
               value={customPromptInstructions}
               onChange={(event) => {
@@ -1529,69 +1503,77 @@ export default function ResumeBuilder() {
               }}
               disabled={!isCustomPromptEnabled}
               rows={4}
-              placeholder="e.g. Emphasize leadership and mentoring; keep bullets under 40 words; prefer UK spelling; mention ISO 27001 only if in profile..."
-              className="mt-2 w-full resize-y rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-3 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 hide-scrollbar"
+              placeholder="Short rules only, e.g. UK spelling, max bullet length, tone."
+              className="mt-2 w-full resize-y rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 hide-scrollbar"
+            />
+            <span className="mt-1 block font-normal text-slate-500">Only when prompt focus is “Custom prompt”.</span>
+          </label>
+          <label className="mt-4 block text-xs font-medium text-slate-300">
+            Job description <span className="text-red-400">*</span>
+            <textarea
+              value={notes}
+              onChange={(event) => {
+                setNotes(event.target.value)
+                markUnsaved()
+              }}
+              rows={8}
+              aria-required="true"
+              placeholder="Paste the full job posting here."
+              className="mt-2 w-full resize-y overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none hide-scrollbar"
             />
             <span className="mt-1 block font-normal text-slate-500">
-              Enabled only when Resume prompt focus is set to Custom prompt. Structured JSON rules still apply.
+              At least 100 characters to run Generate. Required to Save your application to the tracker.
             </span>
           </label>
-          <textarea
-            value={notes}
-            onChange={(event) => {
-              setNotes(event.target.value)
-              markUnsaved()
-            }}
-            rows={6}
-            placeholder="Add a target role, job link, or any notes for the AI..."
-            className="mt-4 w-full resize-none overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-3 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none hide-scrollbar"
-          />
-          {error && <p className="mt-3 text-xs text-rose-400">{error}</p>}
-          <div className="mt-3 flex items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={chooseDownloadFolder}
+              title="Pick where DOCX, PDF, and cover letter are saved (Chrome or Edge)"
               className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:border-indigo-400 hover:text-white"
             >
-              Choose download folder
+              Save as…
             </button>
             {downloadHandleName ? (
-              <div className="flex items-center gap-2 text-xs text-slate-300">
-                <span>Folder: <strong className="text-slate-100">{downloadHandleName}</strong></span>
+              <div className="flex min-w-0 max-w-full flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
+                <span
+                  className="truncate text-xs font-medium text-slate-100"
+                  title={downloadHandleName}
+                >
+                  {downloadHandleName}
+                </span>
                 <button
                   type="button"
                   onClick={clearSavedDownloadFolder}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2 py-1 text-xs font-semibold text-rose-300 transition hover:border-rose-400 hover:text-white"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 px-2 py-1 text-xs font-semibold text-rose-300 transition hover:border-rose-400 hover:text-white"
                 >
                   Clear
                 </button>
               </div>
             ) : (
-              <span className="text-xs text-slate-400">No saved download folder (Chrome/Edge only)</span>
+              <span className="text-xs text-slate-400">Chrome or Edge · no folder yet</span>
             )}
           </div>
         </section>
 
-        <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur lg:col-span-2">
+        <section className="ui-card lg:col-span-2">
           <h2 className="text-base font-semibold text-white">Summary</h2>
-          <p className="mt-1 text-xs text-slate-400">Keep this to a single, punchy line.</p>
           <textarea
             value={draft.summary}
             onChange={(event) =>
               updateDraft((prev) => ({ ...prev, summary: event.target.value }))
             }
-            placeholder="Professional Summary here..."
+            placeholder="One tight paragraph: who you are, what you do, strongest proof."
             rows={4}
-            className="mt-3 w-full resize-none overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none hide-scrollbar"
+            className="mt-3 w-full resize-none overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none hide-scrollbar"
           />
         </section>
 
-        <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur lg:col-span-2">
+        <section className="ui-card lg:col-span-2">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold text-white">Core skills</h2>
-            <span className="text-xs text-slate-400">Add and manage skills</span>
           </div>
-          <p className="mt-1 text-xs text-slate-400">Add skills and remove them anytime.</p>
+          <p className="mt-1 text-xs text-slate-400">Press Enter or Add to include a skill.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {draft.skills.map((skill, index) => (
               <div
@@ -1633,8 +1615,8 @@ export default function ResumeBuilder() {
                   setSkillInput('')
                 }
               }}
-              placeholder="Add a skill"
-              className="min-w-[200px] flex-1 rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none"
+              placeholder="Skill name — Enter to add"
+              className="min-w-[200px] flex-1 rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
             />
             <button
               type="button"
@@ -1654,7 +1636,7 @@ export default function ResumeBuilder() {
           </div>
         </section>
 
-        <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur lg:col-span-2">
+        <section className="ui-card lg:col-span-2">
           <h2 className="text-base font-semibold text-white">Work history</h2>
           <div className="mt-4 space-y-4">
             {draft.workHistory.map((item, index) => (
@@ -1692,8 +1674,8 @@ export default function ResumeBuilder() {
                             return { ...prev, workHistory: next }
                           })
                         }
-                        placeholder="Add a key accomplishment here."
-                        className="flex-1 bg-transparent px-2 py-1 text-xs text-slate-100 focus:outline-none"
+                        placeholder="Result + metric (one line)"
+                        className="flex-1 bg-transparent px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
                       />
                       <div className="flex items-center gap-1 text-slate-400">
                         <button
@@ -1765,7 +1747,7 @@ export default function ResumeBuilder() {
           </div>
         </section>
 
-        <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur lg:col-span-2">
+        <section className="ui-card lg:col-span-2">
           <h2 className="text-base font-semibold text-white">Education</h2>
           <div className="mt-4 space-y-3">
             {draft.education.map((item) => (
@@ -1784,7 +1766,7 @@ export default function ResumeBuilder() {
           </div>
         </section>
 
-        <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur lg:col-span-2">
+        <section className="ui-card lg:col-span-2">
           <h2 className="text-base font-semibold text-white">Cover letter</h2>
           <textarea
             value={draft.coverLetter}
@@ -1792,8 +1774,8 @@ export default function ResumeBuilder() {
               updateDraft((prev) => ({ ...prev, coverLetter: event.target.value }))
             }
             rows={6}
-            placeholder="Write a short cover letter tailored to the role, highlighting your impact, strengths, and interest in the company."
-            className="mt-3 w-full resize-none overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-3 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none hide-scrollbar"
+            placeholder="Short letter: interest in the role, 1–2 wins, close with thanks."
+            className="mt-3 w-full resize-none overflow-y-auto rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none hide-scrollbar"
           />
         </section>
 

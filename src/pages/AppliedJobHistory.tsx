@@ -10,8 +10,8 @@ import {
   applicationStatusLabel,
   applicationStatusPillClass,
 } from '../lib/applicationStatus'
-import { CustomSelect } from '../components/CustomSelect'
-import LoadingSpinner from '../components/LoadingSpinner'
+import { CustomSelect } from '@/shared/ui/CustomSelect'
+import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import toast from 'react-hot-toast'
 
 type AppliedJobRow = AppliedJob & {
@@ -42,7 +42,6 @@ export default function AppliedJobHistory() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [totalCount, setTotalCount] = useState(0)
@@ -55,9 +54,13 @@ export default function AppliedJobHistory() {
     [],
   )
 
+  const pageSizeSelectOptions = useMemo(
+    () => [10, 25, 50, 100].map((size) => ({ value: String(size), label: String(size) })),
+    [],
+  )
+
   const fetchEntries = useCallback(async () => {
     setLoading(true)
-    setError(null)
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
     const term = search.trim()
@@ -70,7 +73,6 @@ export default function AppliedJobHistory() {
       statusFilter: statusFilter.trim() || null,
     })
     if (fetchError) {
-      setError(fetchError.message)
       toast.error(fetchError.message)
       setEntries([])
     } else {
@@ -102,8 +104,10 @@ export default function AppliedJobHistory() {
     setPage(1)
   }
 
-  const handlePageSizeChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    setPageSize(Number(event.target.value))
+  const handlePageSizeChange = (value: string) => {
+    const next = Number(value)
+    if (!Number.isFinite(next) || next <= 0) return
+    setPageSize(next)
     setPage(1)
   }
 
@@ -113,43 +117,37 @@ export default function AppliedJobHistory() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-6 py-10">
-      <header className="mb-6">
-        <p className="text-xs font-semibold text-indigo-300">Applied job history</p>
-        <h1 className="text-2xl font-semibold text-white">Applications tracker</h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-400">
+    <div className="ui-page">
+      <header className="mb-6 sm:mb-8">
+        <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Applied job history</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg sm:text-3xl">Applications tracker</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-app-fg-muted">
           Review saved applications by save name, company, job description, and (for admins) applicant profile.
         </p>
       </header>
 
-      <section
-        className="relative z-10 mb-5 rounded-2xl border border-white/10 bg-slate-950/55 p-4 shadow-sm backdrop-blur sm:p-5"
-        aria-label="Search and filter applications"
-      >
+      <section className="ui-toolbar" aria-label="Search and filter applications">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:gap-5">
           <div className="min-w-0 flex-1">
-            <label
-              htmlFor="applied-tracker-search"
-              className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-300"
-            >
-              <FiSearch className="text-slate-500" aria-hidden />
+            <label htmlFor="applied-tracker-search" className="ui-field-label">
+              <FiSearch className="text-app-fg-muted" aria-hidden />
               Search
             </label>
-            <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/70 px-3 py-2.5 transition focus-within:border-indigo-400/40 focus-within:ring-1 focus-within:ring-indigo-400/20">
-              <FiSearch className="shrink-0 text-slate-500" aria-hidden />
+            <div className="ui-input-wrap px-3 py-2.5">
+              <FiSearch className="shrink-0 text-app-fg-muted" aria-hidden />
               <input
                 id="applied-tracker-search"
                 value={search}
                 onChange={handleSearchChange}
                 placeholder="Save name, company, job title, description, or user…"
                 autoComplete="off"
-                className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent text-sm text-app-fg placeholder:text-app-fg-muted/70 focus:outline-none"
               />
             </div>
           </div>
           <div className="w-full shrink-0 lg:max-w-xs lg:flex-initial">
-            <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-slate-300">
-              <FiFilter className="text-slate-500" aria-hidden />
+            <div className="ui-field-label mb-1.5">
+              <FiFilter className="text-app-fg-muted" aria-hidden />
               Status
             </div>
             <CustomSelect
@@ -161,36 +159,31 @@ export default function AppliedJobHistory() {
         </div>
       </section>
 
-      <div
-        className="relative isolate z-0 rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur"
-        role="region"
-        aria-label="Application results"
-      >
+      <div className="ui-card relative isolate z-0" role="region" aria-label="Application results">
         {loading ? (
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <LoadingSpinner label="Loading applications" className="border-slate-400/40 border-t-slate-400" />
-            Loading applications...
+          <div className="flex items-center gap-2 text-xs text-app-fg-muted">
+            <LoadingSpinner label="Loading applications" />
+            Loading applications…
           </div>
         ) : (
           <div className="space-y-4">
-            {error && <p className="text-xs text-rose-400">{error}</p>}
             {entries.length === 0 ? (
-              <p className="text-xs text-slate-400">
+              <p className="text-sm text-app-fg-muted">
                 {!search.trim() && !statusFilter.trim() && totalCount === 0
                   ? 'No applied jobs saved yet.'
                   : 'No matching applications found.'}
               </p>
             ) : (
-              <div className="space-y-4">
-                <div className="overflow-x-auto app-scrollbar">
-                  <table className="w-full border-separate border-spacing-y-2 text-left text-xs text-slate-200">
-                    <thead className="text-[11px] uppercase text-slate-400">
+              <div className="space-y-5">
+                <div className="ui-table-wrap app-scrollbar p-1 sm:p-2">
+                  <table className="ui-table">
+                    <thead className="ui-table-head">
                       <tr>
-                        <th className="px-3 py-2">Saved as</th>
-                        <th className="px-3 py-2">Company</th>
-                        <th className="px-3 py-2">Status</th>
-                        {profile?.role === 'admin' && <th className="px-3 py-2">User</th>}
-                        <th className="px-3 py-2 text-right">Action</th>
+                        <th className="px-3 py-2.5 sm:px-4">Saved as</th>
+                        <th className="px-3 py-2.5 sm:px-4">Company</th>
+                        <th className="px-3 py-2.5 sm:px-4">Status</th>
+                        {profile?.role === 'admin' && <th className="px-3 py-2.5 sm:px-4">User</th>}
+                        <th className="px-3 py-2.5 text-right sm:px-4">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -200,24 +193,22 @@ export default function AppliedJobHistory() {
                           .join(' ')
                         const folderName = entry.folder_name
                         return (
-                          <tr key={entry.id} className="rounded-2xl bg-slate-900/60">
-                            <td className="px-3 py-3 text-slate-300">
-                              <div className="flex items-center gap-2">
-                                <FiFileText className="text-indigo-200" />
-                                <span title={folderName}>
+                          <tr key={entry.id} className="ui-table-row">
+                            <td className="px-3 py-3.5 text-app-fg-muted sm:px-4">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <FiFileText className="shrink-0 text-app-accent" />
+                                <span className="truncate text-app-fg" title={folderName}>
                                   {truncateFileName(folderName)}
                                 </span>
                               </div>
                             </td>
-                            <td className="px-3 py-3">
-                              <div className="text-sm font-semibold text-white">
+                            <td className="px-3 py-3.5 sm:px-4">
+                              <div className="text-sm font-semibold text-app-fg">
                                 {entry.company_name || 'Company'}
                               </div>
-                              <div className="text-xs text-slate-400">
-                                Applied {formatDate(entry.created_at)}
-                              </div>
+                              <div className="text-xs text-app-fg-muted">Applied {formatDate(entry.created_at)}</div>
                             </td>
-                            <td className="px-3 py-3 text-slate-300">
+                            <td className="px-3 py-3.5 sm:px-4">
                               <span
                                 className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-medium ${applicationStatusPillClass(entry.status)}`}
                               >
@@ -225,19 +216,19 @@ export default function AppliedJobHistory() {
                               </span>
                             </td>
                             {profile?.role === 'admin' && (
-                              <td className="px-3 py-3 text-slate-300">
-                                <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs text-slate-200">
-                                  <FiUser className="text-indigo-200" />
-                                  {userLabel || entry.profiles?.email || 'Unknown user'}
+                              <td className="px-3 py-3.5 text-app-fg-muted sm:px-4">
+                                <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-app-border-subtle bg-app-depth/60 px-3 py-1 text-xs text-app-fg">
+                                  <FiUser className="shrink-0 text-app-accent" />
+                                  <span className="truncate">{userLabel || entry.profiles?.email || 'Unknown user'}</span>
                                 </div>
                               </td>
                             )}
-                            <td className="px-3 py-3 text-right">
+                            <td className="px-3 py-3.5 text-right sm:px-4">
                               <Link
                                 to={`/applied-history/${entry.id}`}
-                                className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200"
+                                className="ui-btn-ghost border-app-border-subtle py-1.5"
                               >
-                                Details <FiExternalLink />
+                                Details <FiExternalLink className="shrink-0" />
                               </Link>
                             </td>
                           </tr>
@@ -246,22 +237,19 @@ export default function AppliedJobHistory() {
                     </tbody>
                   </table>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
-                  <div className="flex items-center gap-2">
-                    <span>Rows per page</span>
-                    <select
-                      value={pageSize}
-                      onChange={handlePageSizeChange}
-                      className="rounded-full border border-white/10 bg-slate-950/70 px-3 py-1 text-xs text-slate-100 focus:border-indigo-400 focus:outline-none"
-                    >
-                      {[10, 25, 50, 100].map((size) => (
-                        <option key={size} value={size}>
-                          {size}
-                        </option>
-                      ))}
-                    </select>
-                    <span>
-                      Showing {entries.length} of {totalCount}
+                <div className="flex flex-col gap-3 border-t border-app-border-subtle pt-4 text-xs text-app-fg-muted sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-app-fg-muted">Rows per page</span>
+                    <div className="w-[5.5rem] shrink-0 sm:w-[6.5rem]">
+                      <CustomSelect
+                        value={String(pageSize)}
+                        onChange={handlePageSizeChange}
+                        options={pageSizeSelectOptions}
+                      />
+                    </div>
+                    <span className="text-app-fg-muted">
+                      Showing <span className="font-medium text-app-fg">{entries.length}</span> of{' '}
+                      <span className="font-medium text-app-fg">{totalCount}</span>
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -269,18 +257,18 @@ export default function AppliedJobHistory() {
                       type="button"
                       onClick={() => setPage((prev) => Math.max(1, prev - 1))}
                       disabled={page === 1}
-                      className="rounded-full border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="ui-btn-ghost disabled:pointer-events-none disabled:opacity-40"
                     >
                       Previous
                     </button>
-                    <span>
+                    <span className="tabular-nums text-app-fg-muted">
                       Page {page} of {totalPages}
                     </span>
                     <button
                       type="button"
                       onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
                       disabled={page >= totalPages}
-                      className="rounded-full border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="ui-btn-ghost disabled:pointer-events-none disabled:opacity-40"
                     >
                       Next
                     </button>

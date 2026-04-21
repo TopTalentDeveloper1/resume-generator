@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { FiEye, FiEyeOff, FiLock } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
-import LoadingSpinner from '../components/LoadingSpinner'
+import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import toast from 'react-hot-toast'
 
 export default function ChangePassword() {
@@ -16,8 +16,6 @@ export default function ChangePassword() {
   const [showNew, setShowNew] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
 
   const validatePassword = (value: string) => {
     const lengthOk = value.length >= 8
@@ -35,26 +33,21 @@ export default function ChangePassword() {
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setError(null)
-    setSuccess(null)
 
     if (!form.currentPassword) {
       const msg = 'Please enter your current password.'
-      setError(msg)
       toast.error(msg)
       return
     }
 
     if (!validatePassword(form.newPassword)) {
       const msg = 'Password must be at least 8 characters and include uppercase, lowercase, number, and symbol.'
-      setError(msg)
       toast.error(msg)
       return
     }
 
     if (form.newPassword !== form.confirmPassword) {
       const msg = 'Passwords do not match.'
-      setError(msg)
       toast.error(msg)
       return
     }
@@ -62,109 +55,105 @@ export default function ChangePassword() {
     setLoading(true)
     const message = await changePassword(form.currentPassword, form.newPassword)
     if (message) {
-      setError(message)
       toast.error(message)
       setLoading(false)
       return
     }
 
-  const successMsg = 'Password updated. Use the new password next time you sign in.'
-  setSuccess(successMsg)
-  toast.success(successMsg)
+    const successMsg = 'Password updated. Use the new password next time you sign in.'
+    toast.success(successMsg)
     setForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
     setLoading(false)
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-6 py-10">
-      <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-slate-950/70 p-6 shadow-soft backdrop-blur">
+    <div className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-6">
+      <div className="ui-card w-full max-w-lg">
         <div className="mb-5">
-          <p className="text-xs font-semibold text-indigo-300">Security</p>
-          <h1 className="text-2xl font-semibold text-white">Change your password</h1>
-          <p className="mt-2 text-xs text-slate-400">
+          <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Security</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg">Change your password</h1>
+          <p className="mt-2 text-sm leading-relaxed text-app-fg-muted">
             Enter your current password to confirm it’s you. Then set a strong new password.
           </p>
         </div>
-  <form className="space-y-3" onSubmit={handleSubmit}>
-          <label className="text-xs font-medium text-slate-300">
+        <form className="space-y-3" onSubmit={handleSubmit}>
+          <label className="text-xs font-medium text-app-fg-muted">
             Current password <span className="text-red-400">*</span>
-            <div className="mt-2 flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] transition focus-within:border-indigo-400 focus-within:ring-1 focus-within:ring-indigo-400/50">
-              <FiLock className="text-indigo-300" />
+            <div className="ui-input-wrap mt-2 px-4 py-2.5 text-[13px]">
+              <FiLock className="text-app-accent" />
               <input
                 type={showCurrent ? 'text' : 'password'}
                 name="currentPassword"
                 value={form.currentPassword}
                 onChange={handleChange}
                 placeholder="Enter current password"
-                className="w-full bg-transparent text-[13px] text-slate-100 focus:outline-none"
+                className="w-full bg-transparent text-[13px] text-app-fg focus:outline-none"
                 required
               />
               <button
                 type="button"
                 onClick={() => setShowCurrent((prev) => !prev)}
-                className="text-slate-400 transition hover:text-white"
+                className="text-app-fg-muted transition hover:text-app-fg"
                 aria-label={showCurrent ? 'Hide current password' : 'Show current password'}
               >
                 {showCurrent ? <FiEyeOff /> : <FiEye />}
               </button>
             </div>
           </label>
-          <label className="text-xs font-medium text-slate-300">
+          <label className="text-xs font-medium text-app-fg-muted">
             New password <span className="text-red-400">*</span>
-            <div className="mt-2 flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] transition focus-within:border-indigo-400 focus-within:ring-1 focus-within:ring-indigo-400/50">
-              <FiLock className="text-indigo-300" />
+            <div className="ui-input-wrap mt-2 px-4 py-2.5 text-[13px]">
+              <FiLock className="text-app-accent" />
               <input
                 type={showNew ? 'text' : 'password'}
                 name="newPassword"
                 value={form.newPassword}
                 onChange={handleChange}
                 placeholder="Create a strong password"
-                className="w-full bg-transparent text-[13px] text-slate-100 focus:outline-none"
+                className="w-full bg-transparent text-[13px] text-app-fg focus:outline-none"
                 required
               />
               <button
                 type="button"
                 onClick={() => setShowNew((prev) => !prev)}
-                className="text-slate-400 transition hover:text-white"
+                className="text-app-fg-muted transition hover:text-app-fg"
                 aria-label={showNew ? 'Hide new password' : 'Show new password'}
               >
                 {showNew ? <FiEyeOff /> : <FiEye />}
               </button>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">
+            <p className="mt-2 text-[11px] text-app-fg-muted">
               Use 8+ characters with uppercase, lowercase, number, and symbol.
             </p>
           </label>
-          <label className="text-xs font-medium text-slate-300">
+          <label className="text-xs font-medium text-app-fg-muted">
             Confirm new password <span className="text-red-400">*</span>
-            <div className="mt-2 flex items-center gap-2 rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] transition focus-within:border-indigo-400 focus-within:ring-1 focus-within:ring-indigo-400/50">
-              <FiLock className="text-indigo-300" />
+            <div className="ui-input-wrap mt-2 px-4 py-2.5 text-[13px]">
+              <FiLock className="text-app-accent" />
               <input
                 type={showConfirm ? 'text' : 'password'}
                 name="confirmPassword"
                 value={form.confirmPassword}
                 onChange={handleChange}
                 placeholder="Repeat the new password"
-                className="w-full bg-transparent text-[13px] text-slate-100 focus:outline-none"
+                className="w-full bg-transparent text-[13px] text-app-fg focus:outline-none"
                 required
               />
               <button
                 type="button"
                 onClick={() => setShowConfirm((prev) => !prev)}
-                className="text-slate-400 transition hover:text-white"
+                className="text-app-fg-muted transition hover:text-app-fg"
                 aria-label={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
               >
                 {showConfirm ? <FiEyeOff /> : <FiEye />}
               </button>
             </div>
           </label>
-          {error && <p className="text-xs text-red-500">{error}</p>}
-          {success && <p className="text-xs text-emerald-400">{success}</p>}
           <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex min-w-[180px] items-center justify-center gap-2 rounded-2xl bg-indigo-500/80 px-6 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+              className="ui-btn-primary min-w-[180px] rounded-2xl px-6 py-2.5 text-sm hover:-translate-y-0.5"
             >
               {loading ? (
                 <>
@@ -177,7 +166,7 @@ export default function ChangePassword() {
             </button>
             <Link
               to="/profile"
-              className="inline-flex items-center justify-center rounded-2xl px-4 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
+              className="inline-flex items-center justify-center rounded-2xl px-4 py-2.5 text-sm font-semibold text-app-accent-bright transition hover:bg-app-elevated hover:text-app-fg"
             >
               Back to profile
             </Link>

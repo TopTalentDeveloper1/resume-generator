@@ -5,8 +5,8 @@ import { supabase } from '../lib/supabaseClient'
 import { fetchAppliedJobDetail, updateAppliedJob } from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
 import type { AppliedJob, ApplicationStatus } from '../types'
-import LoadingSpinner from '../components/LoadingSpinner'
-import { CustomSelect } from '../components/CustomSelect'
+import { CustomSelect } from '@/shared/ui/CustomSelect'
+import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import {
   APPLICATION_STATUS_OPTIONS,
   applicationStatusDescription,
@@ -90,16 +90,14 @@ export default function AppliedJobDetail() {
       toast.error(fetchError.message)
       setEntry(null)
     } else {
-      setEntry((data as AppliedJobRow) ?? null)
+      const row = (data as AppliedJobRow) ?? null
+      setEntry(row)
+      if (row && isSelectableApplicationStatus(row.status)) {
+        setStatusDraft(row.status)
+      }
     }
     setLoading(false)
   }, [id, profile?.id, profile?.role])
-
-  useEffect(() => {
-    if (entry?.status) {
-      setStatusDraft(entry.status)
-    }
-  }, [entry?.id, entry?.status])
 
   const handleSaveStatus = async () => {
     if (!id || !entry) return
@@ -120,7 +118,11 @@ export default function AppliedJobDetail() {
       setError(saveError.message)
       toast.error(saveError.message)
     } else if (data) {
-      setEntry(data as AppliedJobRow)
+      const row = data as AppliedJobRow
+      setEntry(row)
+      if (isSelectableApplicationStatus(row.status)) {
+        setStatusDraft(row.status)
+      }
       toast.success('Status saved.')
     }
     setSavingStatus(false)
@@ -134,52 +136,57 @@ export default function AppliedJobDetail() {
   }, [fetchEntry])
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-6 py-10">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div className="ui-page-narrow">
+      <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
         <div>
-          <p className="text-xs font-semibold text-indigo-300">Applied job details</p>
-          <h1 className="text-2xl font-semibold text-white">Application details</h1>
+          <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Applied job details</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg">Application details</h1>
         </div>
-        <Link
-          to="/applied-history"
-          className="inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200"
-        >
+        <Link to="/applied-history" className="ui-btn-ghost self-start sm:self-auto">
           Back to history
         </Link>
       </div>
 
-      <div className="rounded-3xl border border-white/10 bg-slate-950/70 p-6 shadow-soft backdrop-blur">
+      <div className="ui-card">
         {loading ? (
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <LoadingSpinner label="Loading application" className="border-slate-400/40 border-t-slate-400" />
-            Loading application...
+          <div className="flex items-center gap-2 text-xs text-app-fg-muted">
+            <LoadingSpinner label="Loading application" />
+            Loading application…
           </div>
         ) : error ? (
-          <p className="text-xs text-rose-400">{error}</p>
+          <p className="text-sm text-app-fg-muted">Unable to load application.</p>
         ) : !entry ? (
-          <p className="text-xs text-slate-400">Application not found.</p>
+          <p className="text-sm text-app-fg-muted">Application not found.</p>
         ) : (
           <div className="min-w-0 space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-semibold text-white">
+            <div className="flex flex-col gap-3 border-b border-app-border-subtle pb-6 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-base font-semibold leading-snug text-app-fg sm:text-lg">
                   {entry.job_title || 'Role'}
-                  {entry.company_name ? ` · ${entry.company_name}` : ''}
+                  {entry.company_name ? (
+                    <span className="text-app-fg-muted"> · {entry.company_name}</span>
+                  ) : null}
                 </p>
-                <p className="mt-1 text-xs text-slate-400">Applied {formatDate(entry.created_at)}</p>
+                <p className="mt-1.5 text-xs text-app-fg-muted">Applied {formatDate(entry.created_at)}</p>
               </div>
               {profile?.role === 'admin' && (
-                <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs text-slate-200">
-                  <FiUser className="text-indigo-200" />
-                  {[entry.profiles?.first_name, entry.profiles?.last_name]
-                    .filter(Boolean)
-                    .join(' ') || entry.profiles?.email || 'Unknown user'}
+                <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-app-border-subtle bg-app-depth/60 px-3 py-1.5 text-xs text-app-fg">
+                  <FiUser className="shrink-0 text-app-accent" />
+                  <span className="truncate">
+                    {[entry.profiles?.first_name, entry.profiles?.last_name].filter(Boolean).join(' ') ||
+                      entry.profiles?.email ||
+                      'Unknown user'}
+                  </span>
                 </div>
               )}
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-slate-900/60 p-4" role="group" aria-labelledby="application-status-heading">
-              <p id="application-status-heading" className="text-xs font-semibold text-white">
+            <div
+              className="rounded-2xl border border-app-border-subtle bg-app-elevated/50 p-4 sm:p-5"
+              role="group"
+              aria-labelledby="application-status-heading"
+            >
+              <p id="application-status-heading" className="text-xs font-semibold uppercase tracking-wide text-app-fg">
                 Application status
               </p>
               <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -197,11 +204,11 @@ export default function AppliedJobDetail() {
                   type="button"
                   onClick={() => void handleSaveStatus()}
                   disabled={savingStatus || statusDraft === entry.status}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-white/10 bg-indigo-500/80 px-4 py-2.5 text-xs font-semibold text-white transition hover:border-indigo-400 hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="ui-btn-primary shrink-0 border-0"
                 >
                   {savingStatus ? (
                     <>
-                      <LoadingSpinner label="Saving" className="h-3 w-3 border-white/40 border-t-white" />
+                      <LoadingSpinner label="Saving" className="h-3 w-3 border-white/35 border-t-white" />
                       Saving…
                     </>
                   ) : (
@@ -212,25 +219,23 @@ export default function AppliedJobDetail() {
                 </button>
               </div>
               {applicationStatusDescription(statusDraft) && (
-                <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+                <p className="mt-3 text-[11px] leading-relaxed text-app-fg-muted">
                   {applicationStatusDescription(statusDraft)}
                 </p>
               )}
             </div>
 
-            <div className="flex flex-col gap-3 text-xs text-slate-300">
-              <div className="flex items-center gap-2">
-                <FiFileText className="text-indigo-200" />
-                <span className="font-semibold">Saved as:</span>
-                <span className="text-slate-100">
-                  {entry.folder_name}
-                </span>
+            <div className="flex flex-col gap-2 text-sm text-app-fg-muted">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <FiFileText className="inline shrink-0 text-app-accent" />
+                <span className="font-semibold text-app-fg">Saved as:</span>
+                <span className="break-all text-app-fg">{entry.folder_name}</span>
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] leading-relaxed">
                 Contains:{' '}
-                <span className="font-semibold text-slate-300">resume.docx</span>,{' '}
-                <span className="font-semibold text-slate-300">resume.pdf</span>,{' '}
-                <span className="font-semibold text-slate-300">coverletter.txt</span>
+                <span className="font-medium text-app-fg">resume.docx</span>,{' '}
+                <span className="font-medium text-app-fg">resume.pdf</span>,{' '}
+                <span className="font-medium text-app-fg">coverletter.txt</span>
               </p>
             </div>
 
@@ -239,7 +244,7 @@ export default function AppliedJobDetail() {
                 {entry.skills.map((skill) => (
                   <span
                     key={`${entry.id}-${skill}`}
-                    className="rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[11px] text-slate-200"
+                    className="rounded-full border border-app-border-subtle bg-app-depth/50 px-2.5 py-1 text-[11px] text-app-fg"
                   >
                     {skill}
                   </span>
@@ -247,10 +252,10 @@ export default function AppliedJobDetail() {
               </div>
             )}
 
-            <div className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-slate-900/60 p-4 text-xs text-slate-300">
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-app-border-subtle bg-app-elevated/50 p-4 text-sm text-app-fg-muted sm:p-5">
               <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-white">
-                  <FiBriefcase className="shrink-0 text-indigo-200" /> Job description
+                <div className="flex min-w-0 items-center gap-2 font-semibold text-app-fg">
+                  <FiBriefcase className="shrink-0 text-app-accent" /> Job description
                 </div>
                 <button
                   type="button"
@@ -270,11 +275,11 @@ export default function AppliedJobDetail() {
                         ? 'Copy failed — click to try again'
                         : 'Copy job description'
                   }
-                  className={`inline-flex shrink-0 cursor-pointer rounded-full border border-white/10 p-2.5 text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-white/10 disabled:hover:text-slate-200 ${
+                  className={`inline-flex shrink-0 cursor-pointer rounded-full border border-app-border-subtle bg-app-depth/40 p-2.5 text-app-fg transition hover:border-app-accent/40 hover:text-app-accent-bright disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-app-border-subtle disabled:hover:text-app-fg ${
                     copyStatus === 'copied'
-                      ? 'border-emerald-500/50 text-emerald-200 hover:border-emerald-400/60 hover:text-emerald-100'
+                      ? 'border-emerald-500/45 text-emerald-200 hover:border-emerald-400/55 hover:text-emerald-100'
                       : copyStatus === 'error'
-                        ? 'border-rose-500/50 text-rose-200 hover:border-rose-400/60 hover:text-rose-100'
+                        ? 'border-rose-500/45 text-rose-200 hover:border-rose-400/55 hover:text-rose-100'
                         : ''
                   }`}
                 >
@@ -287,7 +292,7 @@ export default function AppliedJobDetail() {
                   )}
                 </button>
               </div>
-              <p className="min-w-0 whitespace-pre-wrap break-words leading-relaxed text-slate-200 [overflow-wrap:anywhere]">
+              <p className="min-w-0 whitespace-pre-wrap break-words leading-relaxed text-app-fg [overflow-wrap:anywhere]">
                 {entry.job_description}
               </p>
             </div>

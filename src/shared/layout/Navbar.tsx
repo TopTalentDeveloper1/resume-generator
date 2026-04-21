@@ -11,12 +11,12 @@ import {
   FiUser,
   FiX,
 } from 'react-icons/fi'
-import { useAuth } from '../hooks/useAuth'
+import { useAuth } from '@/hooks/useAuth'
 
 const linkBase =
-  'rounded-full px-4 py-1.5 text-sm font-medium transition hover:bg-white/10 hover:text-white'
-const linkActive = 'bg-white/10 text-white ring-1 ring-white/20'
-const linkInactive = 'text-slate-200'
+  'rounded-full px-4 py-1.5 text-sm font-medium transition hover:bg-app-elevated hover:text-app-fg'
+const linkActive = 'bg-app-accent/12 text-app-accent-bright ring-1 ring-app-accent/25 shadow-sm'
+const linkInactive = 'text-app-fg-muted'
 
 export default function Navbar() {
   const { profile, signOut } = useAuth()
@@ -36,29 +36,28 @@ export default function Navbar() {
     return () => document.removeEventListener('mousedown', handleClick)
   }, [isMenuOpen])
 
-
   if (!profile) return null
 
   const isAdmin = profile.role === 'admin'
   const isPending = !profile.approved_status && !isAdmin
   const isHomeActive = location.pathname === '/' || location.pathname === '/pending'
   return (
-    <nav className="fixed top-0 left-0 right-0 z-20 border-b border-white/10 bg-slate-950/70 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/40">
+    <nav className="app-chrome app-chrome--nav fixed top-0 left-0 right-0 z-30 border-b border-white/[0.08] bg-app-surface/45 shadow-app-soft backdrop-blur-2xl backdrop-saturate-150 supports-[backdrop-filter]:bg-app-surface/40">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/30 to-cyan-500/20 text-indigo-100 ring-1 ring-app-accent/35">
             <FiGrid className="text-base" />
           </div>
-          <div>
-            <p className="text-sm font-semibold text-white">
-              <span className="bg-gradient-to-r from-indigo-200 via-sky-200 to-emerald-200 bg-clip-text text-transparent">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-app-fg">
+              <span className="bg-gradient-to-r from-indigo-200 via-sky-200 to-teal-200 bg-clip-text text-transparent">
                 AI Resume Hub
               </span>
             </p>
-            <p className="text-xs text-slate-400">Your profile workspace</p>
+            <p className="truncate text-xs text-app-fg-muted">Your profile workspace</p>
           </div>
         </div>
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-1.5 md:flex">
           <NavLink
             to="/"
             className={() => `${linkBase} ${isHomeActive ? linkActive : linkInactive}`}
@@ -70,9 +69,7 @@ export default function Navbar() {
           </NavLink>
           <NavLink
             to="/resume-builder"
-            className={({ isActive }) =>
-              `${linkBase} ${isActive ? linkActive : linkInactive}`
-            }
+            className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
           >
             <span className="inline-flex items-center gap-2">
               <FiFileText /> Resume
@@ -80,21 +77,14 @@ export default function Navbar() {
           </NavLink>
           <NavLink
             to="/applied-history"
-            className={({ isActive }) =>
-              `${linkBase} ${isActive ? linkActive : linkInactive}`
-            }
+            className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
           >
             <span className="inline-flex items-center gap-2">
               <FiBriefcase /> Applied jobs
             </span>
           </NavLink>
           {isAdmin && (
-            <NavLink
-              to="/admin"
-              className={({ isActive }) =>
-                `${linkBase} ${isActive ? linkActive : linkInactive}`
-              }
-            >
+            <NavLink to="/admin" className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}>
               <span className="inline-flex items-center gap-2">
                 <FiShield /> Admin
               </span>
@@ -104,7 +94,7 @@ export default function Navbar() {
         <button
           type="button"
           onClick={() => setIsMobileOpen((prev) => !prev)}
-          className="inline-flex items-center justify-center rounded-full border border-white/10 p-2 text-slate-200 transition hover:bg-white/10 hover:text-white md:hidden"
+          className="inline-flex cursor-pointer items-center justify-center rounded-full border border-app-border-subtle bg-app-elevated/60 p-2 text-app-fg transition hover:border-app-accent/35 hover:text-app-accent-bright md:hidden"
           aria-label={isMobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
           aria-expanded={isMobileOpen}
         >
@@ -114,18 +104,18 @@ export default function Navbar() {
           <button
             type="button"
             onClick={() => setIsMenuOpen((prev) => !prev)}
-            className="rounded-full px-3 py-1 text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+            className="cursor-pointer rounded-full px-3 py-1 text-sm font-medium text-app-fg-muted transition hover:bg-app-elevated hover:text-app-fg"
           >
             {profile.first_name} {profile.last_name}
           </button>
           {isMenuOpen && (
-            <div className="absolute left-0 top-full mt-3 w-56 rounded-2xl border border-white/10 bg-slate-950/90 p-2 shadow-soft backdrop-blur">
+            <div className="absolute left-0 top-full z-[70] mt-3 w-56 rounded-2xl border border-app-border bg-app-depth/95 p-2 shadow-2xl ring-1 ring-black/40 backdrop-blur-xl">
               <NavLink
                 to="/profile"
                 onClick={() => setIsMenuOpen(false)}
                 className={({ isActive }) =>
                   `flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
-                    isActive ? 'bg-white/10 text-white' : 'text-slate-200 hover:bg-white/10'
+                    isActive ? 'bg-app-accent/12 text-app-accent-bright' : 'text-app-fg hover:bg-app-elevated'
                   }`
                 }
               >
@@ -138,7 +128,7 @@ export default function Navbar() {
                 onClick={() => setIsMenuOpen(false)}
                 className={({ isActive }) =>
                   `flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
-                    isActive ? 'bg-white/10 text-white' : 'text-slate-200 hover:bg-white/10'
+                    isActive ? 'bg-app-accent/12 text-app-accent-bright' : 'text-app-fg hover:bg-app-elevated'
                   }`
                 }
               >
@@ -149,7 +139,7 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => signOut()}
-                className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-app-fg transition hover:bg-app-elevated"
               >
                 <span className="inline-flex items-center gap-2 whitespace-nowrap">
                   <FiLogOut /> Sign out
@@ -158,24 +148,24 @@ export default function Navbar() {
             </div>
           )}
           {isAdmin && (
-            <span className="rounded-full bg-indigo-500/20 px-3 py-1 text-xs font-semibold text-indigo-200 ring-1 ring-indigo-400/40">
+            <span className="rounded-full bg-indigo-500/20 px-3 py-1 text-xs font-semibold text-indigo-200 ring-1 ring-indigo-400/35">
               Admin
             </span>
           )}
           {isPending ? (
-            <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-200 ring-1 ring-amber-400/40">
+            <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-100 ring-1 ring-amber-400/35">
               Awaiting approval
             </span>
           ) : (
-            <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/40">
+            <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-100 ring-1 ring-emerald-400/35">
               Approved
             </span>
           )}
         </div>
       </div>
       {isMobileOpen && (
-        <div className="border-t border-white/10 bg-slate-950/80 px-6 py-4 backdrop-blur md:hidden">
-          <div className="grid gap-2">
+        <div className="border-t border-white/[0.08] bg-app-surface/55 px-4 py-4 backdrop-blur-2xl backdrop-saturate-150 supports-[backdrop-filter]:bg-app-surface/45 sm:px-6 md:hidden">
+          <div className="grid gap-1.5">
             <NavLink
               to="/"
               className={() => `${linkBase} ${isHomeActive ? linkActive : linkInactive}`}
@@ -188,9 +178,7 @@ export default function Navbar() {
             </NavLink>
             <NavLink
               to="/resume-builder"
-              className={({ isActive }) =>
-                `${linkBase} ${isActive ? linkActive : linkInactive}`
-              }
+              className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
               onClick={() => setIsMobileOpen(false)}
             >
               <span className="inline-flex items-center gap-2">
@@ -199,9 +187,7 @@ export default function Navbar() {
             </NavLink>
             <NavLink
               to="/applied-history"
-              className={({ isActive }) =>
-                `${linkBase} ${isActive ? linkActive : linkInactive}`
-              }
+              className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
               onClick={() => setIsMobileOpen(false)}
             >
               <span className="inline-flex items-center gap-2">
@@ -211,9 +197,7 @@ export default function Navbar() {
             {isAdmin && (
               <NavLink
                 to="/admin"
-                className={({ isActive }) =>
-                  `${linkBase} ${isActive ? linkActive : linkInactive}`
-                }
+                className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
                 onClick={() => setIsMobileOpen(false)}
               >
                 <span className="inline-flex items-center gap-2">
@@ -222,16 +206,16 @@ export default function Navbar() {
               </NavLink>
             )}
           </div>
-          <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950/70 p-3">
-            <p className="text-xs font-semibold text-slate-200">
+          <div className="mt-4 rounded-2xl border border-app-border-subtle bg-app-elevated/70 p-3">
+            <p className="text-xs font-semibold text-app-fg">
               {profile.first_name} {profile.last_name}
             </p>
-            <div className="mt-3 grid gap-2">
+            <div className="mt-3 grid gap-1">
               <NavLink
                 to="/profile"
                 className={({ isActive }) =>
                   `flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                    isActive ? 'bg-white/10 text-white' : 'text-slate-200 hover:bg-white/10'
+                    isActive ? 'bg-app-accent/12 text-app-accent-bright' : 'text-app-fg hover:bg-app-elevated'
                   }`
                 }
                 onClick={() => setIsMobileOpen(false)}
@@ -242,7 +226,7 @@ export default function Navbar() {
                 to="/change-password"
                 className={({ isActive }) =>
                   `flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${
-                    isActive ? 'bg-white/10 text-white' : 'text-slate-200 hover:bg-white/10'
+                    isActive ? 'bg-app-accent/12 text-app-accent-bright' : 'text-app-fg hover:bg-app-elevated'
                   }`
                 }
                 onClick={() => setIsMobileOpen(false)}
@@ -255,23 +239,23 @@ export default function Navbar() {
                   setIsMobileOpen(false)
                   signOut()
                 }}
-                className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
+                className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-app-fg transition hover:bg-app-elevated"
               >
                 <FiLogOut /> Sign out
               </button>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {isAdmin && (
-                <span className="rounded-full bg-indigo-500/20 px-3 py-1 text-xs font-semibold text-indigo-200 ring-1 ring-indigo-400/40">
+                <span className="rounded-full bg-indigo-500/20 px-3 py-1 text-xs font-semibold text-indigo-200 ring-1 ring-indigo-400/35">
                   Admin
                 </span>
               )}
               {isPending ? (
-                <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-200 ring-1 ring-amber-400/40">
+                <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-100 ring-1 ring-amber-400/35">
                   Awaiting approval
                 </span>
               ) : (
-                <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-400/40">
+                <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-100 ring-1 ring-emerald-400/35">
                   Approved
                 </span>
               )}

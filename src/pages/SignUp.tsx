@@ -12,7 +12,7 @@ import {
 } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
-import LoadingSpinner from '../components/LoadingSpinner'
+import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import toast from 'react-hot-toast'
 
 export default function SignUp() {
@@ -29,7 +29,6 @@ export default function SignUp() {
     linkedinUrl: '',
     phoneNumber: '',
   })
-  const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const signUpInFlightRef = useRef(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -67,45 +66,38 @@ export default function SignUp() {
     event.preventDefault()
     if (signUpInFlightRef.current) return
     setLoading(true)
-    setError(null)
     if (!validateEmail(form.email)) {
       const msg = 'Please enter a valid email address.'
-      setError(msg)
       toast.error(msg)
       setLoading(false)
       return
     }
     if (!validatePassword(form.password)) {
       const msg = 'Password must be at least 8 characters and include uppercase, lowercase, number, and symbol.'
-      setError(msg)
       toast.error(msg)
       setLoading(false)
       return
     }
     if (form.password !== form.confirmPassword) {
       const msg = 'Passwords do not match.'
-      setError(msg)
       toast.error(msg)
       setLoading(false)
       return
     }
     if (!validateLinkedIn(form.linkedinUrl)) {
       const msg = 'LinkedIn URL must be a valid linkedin.com link.'
-      setError(msg)
       toast.error(msg)
       setLoading(false)
       return
     }
     if (!form.roleTitle.trim()) {
       const msg = 'Please enter your role.'
-      setError(msg)
       toast.error(msg)
       setLoading(false)
       return
     }
     if (!form.location.trim()) {
       const msg = 'Please enter your location.'
-      setError(msg)
       toast.error(msg)
       setLoading(false)
       return
@@ -124,7 +116,6 @@ export default function SignUp() {
         phoneNumber: form.phoneNumber || undefined,
       })
       if (!result.ok) {
-        setError(result.message)
         toast.error(result.message)
         return
       }
@@ -143,11 +134,9 @@ export default function SignUp() {
   const handleResendConfirmation = async () => {
     if (!pendingVerificationEmail) return
     setResendLoading(true)
-    setError(null)
     const msg = await resendSignupConfirmation(pendingVerificationEmail)
     setResendLoading(false)
     if (msg) {
-      setError(msg)
       toast.error(msg)
     } else {
       toast.success('Confirmation email sent again.')
@@ -156,32 +145,31 @@ export default function SignUp() {
 
   if (pendingVerificationEmail) {
     return (
-      <div className="flex min-h-screen items-center justify-center px-6">
-        <div className="w-full max-w-lg rounded-3xl border border-emerald-400/25 bg-slate-950/70 p-8 shadow-soft backdrop-blur">
+      <div className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-6">
+        <div className="ui-card w-full max-w-lg border-emerald-400/25">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-300">
             <FiMail className="h-7 w-7" />
           </div>
           <p className="text-center text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300/90">
             Confirm your email
           </p>
-          <h1 className="mt-3 text-center text-2xl font-semibold text-white">Almost there</h1>
-          <p className="mt-3 text-center text-sm leading-relaxed text-slate-300">
+          <h1 className="mt-3 text-center text-2xl font-semibold tracking-tight text-app-fg">Almost there</h1>
+          <p className="mt-3 text-center text-sm leading-relaxed text-app-fg-muted">
             We sent a confirmation link to{' '}
-            <span className="font-semibold text-white">{pendingVerificationEmail}</span>. Open it to
+            <span className="font-semibold text-app-fg">{pendingVerificationEmail}</span>. Open it to
             verify your account, then sign in here. If you don&apos;t see the message, check spam or
             promotions.
           </p>
-          <p className="mt-4 text-center text-xs text-slate-500">
+          <p className="mt-4 text-center text-xs text-app-fg-muted">
             After you confirm, an admin still needs to approve your account before you can use the
             dashboard.
           </p>
-          {error && <p className="mt-4 text-center text-xs text-red-400">{error}</p>}
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <button
               type="button"
               onClick={handleResendConfirmation}
               disabled={resendLoading}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-slate-900/60 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="ui-btn-ghost w-full justify-center rounded-2xl px-4 py-2.5 text-sm sm:w-auto disabled:pointer-events-none disabled:opacity-50"
             >
               {resendLoading ? (
                 <>
@@ -196,7 +184,7 @@ export default function SignUp() {
             </button>
             <Link
               to="/signin"
-              className="inline-flex items-center justify-center rounded-2xl bg-indigo-500/80 px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:bg-indigo-500"
+              className="ui-btn-primary rounded-2xl px-4 py-2.5 text-sm"
             >
               Back to sign in
             </Link>
@@ -205,9 +193,8 @@ export default function SignUp() {
             type="button"
             onClick={() => {
               setPendingVerificationEmail(null)
-              setError(null)
             }}
-            className="mt-6 w-full text-center text-xs text-slate-500 underline-offset-2 hover:text-slate-400 hover:underline"
+            className="mt-6 w-full cursor-pointer text-center text-xs text-app-fg-muted underline-offset-2 hover:text-app-fg hover:underline"
           >
             Use a different email
           </button>
@@ -217,12 +204,12 @@ export default function SignUp() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-6">
-      <div className="w-full max-w-2xl rounded-3xl border border-white/10 bg-slate-950/70 p-6 shadow-soft backdrop-blur">
+    <div className="flex min-h-screen items-center justify-center px-4 py-10 sm:px-6">
+      <div className="ui-card w-full max-w-2xl">
         <div className="mb-5">
-          <p className="text-xs font-semibold text-indigo-300">Get started</p>
-          <h1 className="text-2xl font-semibold text-white">Create your account</h1>
-          <p className="mt-2 text-xs text-slate-400">
+          <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Get started</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg">Create your account</h1>
+          <p className="mt-2 text-sm leading-relaxed text-app-fg-muted">
             Admin approval is required before accessing the dashboard. If email confirmation is on in
             Supabase, you&apos;ll verify your email right after signing up.
           </p>
@@ -383,7 +370,6 @@ export default function SignUp() {
             </div>
           </label>
           <div className="md:col-span-2">
-            {error && <p className="text-xs text-red-500">{error}</p>}
             <button
               type="submit"
               className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-500/80 py-2.5 text-sm font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"

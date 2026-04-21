@@ -4,14 +4,14 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App.tsx'
 import { AuthProvider } from './context/AuthContext'
 import './index.css'
-import { Toaster } from 'react-hot-toast'
+import { AppToaster } from '@/shared/ui/AppToaster'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
         <App />
-        <Toaster />
+        <AppToaster />
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

@@ -42,17 +42,17 @@ export function CustomSelect({ value, onChange, options, disabled, className }: 
         }}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-slate-900 px-4 py-2.5 text-[13px] text-slate-100 transition focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400/50 disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex w-full cursor-pointer items-center justify-between rounded-2xl border border-app-border-subtle bg-app-elevated/90 px-4 py-2.5 text-[13px] text-app-fg shadow-sm transition hover:border-app-accent/35 focus:border-app-accent/50 focus:outline-none focus:ring-2 focus:ring-app-accent/25 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span className="truncate pr-2 text-left">{selectedLabel}</span>
         <FiChevronDown
-          className={`shrink-0 text-sm text-slate-400 transition ${open ? 'rotate-180' : ''}`}
+          className={`shrink-0 text-sm text-app-fg-muted transition ${open ? 'rotate-180' : ''}`}
         />
       </button>
       {open && !disabled && (
         <div
           role="listbox"
-          className="absolute left-0 right-0 z-[100] mt-2 max-h-64 overflow-y-auto rounded-2xl border border-white/15 bg-slate-900 p-1 shadow-2xl ring-1 ring-black/40 app-scrollbar"
+          className="absolute left-0 right-0 z-[100] mt-2 max-h-64 overflow-y-auto rounded-2xl border border-app-border bg-app-depth p-1 shadow-2xl ring-1 ring-black/50 app-scrollbar"
         >
           {options.map((option) => (
             <button
@@ -69,8 +69,10 @@ export function CustomSelect({ value, onChange, options, disabled, className }: 
                 onChange(option.value)
                 setOpen(false)
               }}
-              className={`flex w-full items-center rounded-xl px-3 py-2 text-left text-sm transition ${
-                value === option.value ? 'bg-white/10 text-white' : 'text-slate-200 hover:bg-white/10'
+              className={`flex w-full cursor-pointer items-center rounded-xl px-3 py-2 text-left text-sm transition ${
+                value === option.value
+                  ? 'bg-app-accent/15 text-app-accent-bright'
+                  : 'text-app-fg hover:bg-app-elevated'
               }`}
             >
               {option.label}

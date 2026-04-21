@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { FiBriefcase, FiBookOpen, FiChevronDown, FiChevronLeft, FiChevronRight, FiUser } from 'react-icons/fi'
 import type { Company, Education, Profile } from '../types'
 import { useAuth } from '../hooks/useAuth'
-import LoadingSpinner from '../components/LoadingSpinner'
+import LoadingSpinner from '@/shared/ui/LoadingSpinner'
+import toast from 'react-hot-toast'
 
 type CompanyForm = {
   id?: string
@@ -245,7 +246,6 @@ function ProfileFormCard({
     ),
   )
   const [activeCompanyIndex, setActiveCompanyIndex] = useState(0)
-  const [companyErrors, setCompanyErrors] = useState<Record<string, CompanyErrors>>({})
   const [educationForms, setEducationForms] = useState(() =>
     sortEducationForms(
       educations.length > 0
@@ -254,9 +254,6 @@ function ProfileFormCard({
     ),
   )
   const [activeEducationIndex, setActiveEducationIndex] = useState(0)
-  const [educationErrors, setEducationErrors] = useState<Record<string, EducationErrors>>({})
-  const [message, setMessage] = useState<string | null>(null)
-  const [messageType, setMessageType] = useState<'success' | 'error' | null>(null)
   const [saving, setSaving] = useState(false)
   const [isWorkModeOpen, setIsWorkModeOpen] = useState(false)
   const workModeRef = useRef<HTMLDivElement | null>(null)
@@ -277,7 +274,6 @@ function ProfileFormCard({
   }
 
   const updateCompanyField = (index: number, name: string, value: string) => {
-    const currentMonth = getCurrentMonthValue()
     setCompanyForms((prev) => {
       const next = prev.map((company, currentIndex) =>
         currentIndex === index
@@ -289,10 +285,7 @@ function ProfileFormCard({
       )
 
       const activeId = next[index].id ?? `company-${index}`
-      setCompanyErrors((prevErrors) => ({
-        ...prevErrors,
-        [activeId]: validateCompanyDates(next[index], currentMonth),
-      }))
+      void activeId
 
       if (name === 'start_date') {
         const sorted = sortCompanyForms(next)
@@ -314,7 +307,6 @@ function ProfileFormCard({
   }
 
   const handleCompanyToggle = (index: number) => {
-    const currentMonth = getCurrentMonthValue()
     setCompanyForms((prev) =>
       prev.map((company, currentIndex) => {
         if (currentIndex !== index) return company
@@ -323,11 +315,7 @@ function ProfileFormCard({
           is_current: !company.is_current,
           end_date: company.is_current ? company.end_date : '',
         }
-        const activeId = nextCompany.id ?? `company-${index}`
-        setCompanyErrors((prevErrors) => ({
-          ...prevErrors,
-          [activeId]: validateCompanyDates(nextCompany, currentMonth),
-        }))
+        void (nextCompany.id ?? `company-${index}`)
         return nextCompany
       }),
     )
@@ -338,7 +326,6 @@ function ProfileFormCard({
     event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value } = event.target
-    const currentMonth = getCurrentMonthValue()
     setEducationForms((prev) => {
       const next = prev.map((education, currentIndex) =>
         currentIndex === index
@@ -350,10 +337,7 @@ function ProfileFormCard({
       )
 
       const activeId = next[index].id ?? `education-${index}`
-      setEducationErrors((prevErrors) => ({
-        ...prevErrors,
-        [activeId]: validateEducationDates(next[index], currentMonth),
-      }))
+      void activeId
 
       if (name === 'start_date') {
         const sorted = sortEducationForms(next)
@@ -368,7 +352,6 @@ function ProfileFormCard({
   }
 
   const handleEducationToggle = (index: number) => {
-    const currentMonth = getCurrentMonthValue()
     setEducationForms((prev) =>
       prev.map((education, currentIndex) => {
         if (currentIndex !== index) return education
@@ -377,11 +360,7 @@ function ProfileFormCard({
           is_current: !education.is_current,
           end_date: education.is_current ? education.end_date : '',
         }
-        const activeId = nextEducation.id ?? `education-${index}`
-        setEducationErrors((prevErrors) => ({
-          ...prevErrors,
-          [activeId]: validateEducationDates(nextEducation, currentMonth),
-        }))
+        void (nextEducation.id ?? `education-${index}`)
         return nextEducation
       }),
     )
@@ -399,11 +378,7 @@ function ProfileFormCard({
       return sorted
     })
     const newEducation = createEducationForm()
-    const activeId = newEducation.id ?? `education-${educationForms.length}`
-    setEducationErrors((prevErrors) => ({
-      ...prevErrors,
-      [activeId]: validateEducationDates(newEducation, getCurrentMonthValue()),
-    }))
+    void newEducation
   }
 
   const handleRemoveEducation = (index: number) => {
@@ -418,14 +393,6 @@ function ProfileFormCard({
       const fallbackIndex = Math.max(0, sorted.findIndex((education) => education.id === removedId))
       setActiveEducationIndex(Math.min(fallbackIndex, sorted.length - 1))
       return sorted
-    })
-    setEducationErrors((prevErrors) => {
-      const nextErrors = { ...prevErrors }
-      const removedKey = educationForms[index]?.id
-      if (removedKey) {
-        delete nextErrors[removedKey]
-      }
-      return nextErrors
     })
   }
 
@@ -450,12 +417,6 @@ function ProfileFormCard({
       )
       return sorted
     })
-    const newCompany = createCompanyForm()
-    const activeId = newCompany.id ?? `company-${companyForms.length}`
-    setCompanyErrors((prevErrors) => ({
-      ...prevErrors,
-      [activeId]: validateCompanyDates(newCompany, getCurrentMonthValue()),
-    }))
   }
 
   const handleRemoveCompany = (index: number) => {
@@ -471,14 +432,6 @@ function ProfileFormCard({
       const fallbackIndex = Math.max(0, sorted.findIndex((company) => company.id === removedId))
       setActiveCompanyIndex(Math.min(fallbackIndex, sorted.length - 1))
       return sorted
-    })
-    setCompanyErrors((prevErrors) => {
-      const nextErrors = { ...prevErrors }
-      const removedKey = companyForms[index]?.id
-      if (removedKey) {
-        delete nextErrors[removedKey]
-      }
-      return nextErrors
     })
   }
 
@@ -496,8 +449,6 @@ function ProfileFormCard({
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setSaving(true)
-    setMessage(null)
-    setMessageType(null)
 
     const currentMonth = getCurrentMonthValue()
     const nextErrors: Record<string, CompanyErrors> = {}
@@ -508,7 +459,7 @@ function ProfileFormCard({
         nextErrors[key] = errors
       }
     })
-    setCompanyErrors(nextErrors)
+    void nextErrors
 
     const nextEducationErrors: Record<string, EducationErrors> = {}
     educationForms.forEach((education, index) => {
@@ -518,12 +469,11 @@ function ProfileFormCard({
         nextEducationErrors[key] = errors
       }
     })
-    setEducationErrors(nextEducationErrors)
+    void nextEducationErrors
 
     if (Object.keys(nextErrors).length > 0 || Object.keys(nextEducationErrors).length > 0) {
       setSaving(false)
-      setMessage('Please fix the date errors before saving.')
-      setMessageType('error')
+      toast.error('Please fix the date errors before saving.')
       return
     }
 
@@ -564,8 +514,11 @@ function ProfileFormCard({
     )
 
     const combinedError = profileError ?? companyError ?? educationError
-    setMessage(combinedError ?? 'Profile updated successfully.')
-    setMessageType(combinedError ? 'error' : 'success')
+    if (combinedError) {
+      toast.error(combinedError)
+    } else {
+      toast.success('Profile updated successfully.')
+    }
     setSaving(false)
   }
 
@@ -579,7 +532,7 @@ function ProfileFormCard({
         </p>
       </div>
       <form onSubmit={handleSubmit} className="grid gap-5 lg:grid-cols-2">
-  <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur lg:col-span-2">
+  <section className="ui-card lg:col-span-2">
           <h2 className="flex items-center gap-2 text-base font-semibold text-white">
             <FiUser className="text-indigo-300" /> Personal information
           </h2>
@@ -667,7 +620,7 @@ function ProfileFormCard({
             </label>
           </div>
         </section>
-        <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur">
+        <section className="ui-card">
           <div className="flex flex-col items-start gap-3">
             <h2 className="flex items-center gap-2 text-base font-semibold text-white">
               <FiBriefcase className="text-indigo-300" /> Company history
@@ -783,7 +736,7 @@ function ProfileFormCard({
                       {isWorkModeOpen && (
                         <div
                           role="listbox"
-                          className="absolute z-20 mt-2 w-full rounded-2xl border border-white/10 bg-slate-950/95 p-1 shadow-soft backdrop-blur"
+                          className="absolute z-20 mt-2 w-full rounded-2xl border border-app-border bg-app-depth p-1 shadow-2xl ring-1 ring-black/40"
                         >
                           {workModeOptions.map((option) => (
                             <button
@@ -836,11 +789,6 @@ function ProfileFormCard({
                         placeholder="2023-01"
                         className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
                       />
-                      {companyErrors[companyForms[activeCompanyIndex].id ?? '']?.start_date && (
-                        <span className="mt-2 block text-[11px] text-red-400">
-                          {companyErrors[companyForms[activeCompanyIndex].id ?? '']?.start_date}
-                        </span>
-                      )}
                     </label>
                     <label className="text-xs font-medium text-slate-300">
                       End date <span className="text-slate-400">(optional)</span>
@@ -853,11 +801,6 @@ function ProfileFormCard({
                         placeholder="2024-01"
                         className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
                       />
-                      {companyErrors[companyForms[activeCompanyIndex].id ?? '']?.end_date && (
-                        <span className="mt-2 block text-[11px] text-red-400">
-                          {companyErrors[companyForms[activeCompanyIndex].id ?? '']?.end_date}
-                        </span>
-                      )}
                     </label>
                   </div>
                   <label className="flex items-center gap-2 text-xs font-medium text-slate-300 md:col-span-2">
@@ -878,7 +821,7 @@ function ProfileFormCard({
             )}
           </div>
         </section>
-        <section className="rounded-3xl border border-white/10 bg-slate-950/70 p-5 shadow-soft backdrop-blur">
+        <section className="ui-card">
           <div className="flex flex-col items-start gap-3">
             <h2 className="flex items-center gap-2 text-base font-semibold text-white">
               <FiBookOpen className="text-indigo-300" /> Education
@@ -987,11 +930,6 @@ function ProfileFormCard({
                         placeholder="2019-09"
                         className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
                       />
-                      {educationErrors[educationForms[activeEducationIndex].id ?? '']?.start_date && (
-                        <span className="mt-2 block text-[11px] text-red-400">
-                          {educationErrors[educationForms[activeEducationIndex].id ?? '']?.start_date}
-                        </span>
-                      )}
                     </label>
                     <label className="text-xs font-medium text-slate-300">
                       End date <span className="text-slate-400">(optional)</span>
@@ -1004,11 +942,6 @@ function ProfileFormCard({
                         placeholder="2023-06"
                         className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
                       />
-                      {educationErrors[educationForms[activeEducationIndex].id ?? '']?.end_date && (
-                        <span className="mt-2 block text-[11px] text-red-400">
-                          {educationErrors[educationForms[activeEducationIndex].id ?? '']?.end_date}
-                        </span>
-                      )}
                     </label>
                   </div>
                   <label className="flex items-center gap-2 text-xs font-medium text-slate-300 md:col-span-2">
@@ -1030,17 +963,6 @@ function ProfileFormCard({
           </div>
         </section>
         <div className="lg:col-span-2">
-          {message && (
-            <p
-              className={`mb-4 rounded-2xl px-4 py-2 text-sm ${
-                messageType === 'error'
-                  ? 'bg-red-500/10 text-red-400'
-                  : 'bg-white/5 text-slate-300'
-              }`}
-            >
-              {message}
-            </p>
-          )}
           <button
             type="submit"
             className="inline-flex items-center gap-2 rounded-2xl bg-indigo-500/80 px-6 py-3 text-sm font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
