@@ -202,21 +202,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const updateProfile = useCallback(
-    async (payload: Partial<Profile>) => {
+    async (payload: Partial<Profile>, opts?: { skipRefresh?: boolean }) => {
       if (!session?.user?.id) return 'Missing active session.'
 
       const { error } = await db.updateProfileFields(supabase, session.user.id, payload)
 
       if (error) return error.message
 
-      await refreshProfile()
+      if (!opts?.skipRefresh) {
+        await refreshProfile()
+      }
       return null
     },
     [refreshProfile, session],
   )
 
   const updateCompanies = useCallback(
-    async (payload: Array<Omit<Company, 'profile_id'>>) => {
+    async (payload: Array<Omit<Company, 'profile_id'>>, opts?: { skipRefresh?: boolean }) => {
       if (!session?.user?.id) return 'Missing active session.'
       const userId = session.user.id
       const createCompanyId = () => {
@@ -270,14 +272,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (deleteError) return deleteError.message
       }
 
-      await refreshProfile()
+      if (!opts?.skipRefresh) {
+        await refreshProfile()
+      }
       return null
     },
     [refreshProfile, session],
   )
 
   const updateEducations = useCallback(
-    async (payload: Array<Omit<Education, 'profile_id'>>) => {
+    async (payload: Array<Omit<Education, 'profile_id'>>, opts?: { skipRefresh?: boolean }) => {
       if (!session?.user?.id) return 'Missing active session.'
       const userId = session.user.id
       const createEducationId = () => {
@@ -328,7 +332,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (deleteError) return deleteError.message
       }
 
-      await refreshProfile()
+      if (!opts?.skipRefresh) {
+        await refreshProfile()
+      }
       return null
     },
     [refreshProfile, session],

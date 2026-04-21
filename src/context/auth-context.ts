@@ -31,9 +31,9 @@ export type AuthContextValue = {
   signOut: () => Promise<void>
   changePassword: (currentPassword: string, newPassword: string) => Promise<string | null>
   refreshProfile: () => Promise<void>
-  updateProfile: (payload: Partial<Profile>) => Promise<string | null>
-  updateCompanies: (payload: Array<Omit<Company, 'profile_id'>>) => Promise<string | null>
-  updateEducations: (payload: Array<Omit<Education, 'profile_id'>>) => Promise<string | null>
+  updateProfile: (payload: Partial<Profile>, opts?: { skipRefresh?: boolean }) => Promise<string | null>
+  updateCompanies: (payload: Array<Omit<Company, 'profile_id'>>, opts?: { skipRefresh?: boolean }) => Promise<string | null>
+  updateEducations: (payload: Array<Omit<Education, 'profile_id'>>, opts?: { skipRefresh?: boolean }) => Promise<string | null>
 }
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined)

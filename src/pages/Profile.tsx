@@ -209,15 +209,13 @@ export default function Profile() {
 
   return (
     <ProfileFormCard
-      key={`${profile.id}-${companies.map((company) => company.id).join('-')}-${educations
-        .map((education) => education.id)
-        .join('-')}`}
       profile={profile}
       companies={companies}
       educations={educations}
       updateProfile={updateProfile}
       updateCompanies={updateCompanies}
       updateEducations={updateEducations}
+      refreshProfile={refreshProfile}
     />
   )
 }
@@ -229,13 +227,15 @@ function ProfileFormCard({
   updateProfile,
   updateCompanies,
   updateEducations,
+  refreshProfile,
 }: {
   profile: Profile
   companies: Company[]
   educations: Education[]
-  updateProfile: (payload: Partial<Profile>) => Promise<string | null>
-  updateCompanies: (payload: Array<Omit<Company, 'profile_id'>>) => Promise<string | null>
-  updateEducations: (payload: Array<Omit<Education, 'profile_id'>>) => Promise<string | null>
+  updateProfile: (payload: Partial<Profile>, opts?: { skipRefresh?: boolean }) => Promise<string | null>
+  updateCompanies: (payload: Array<Omit<Company, 'profile_id'>>, opts?: { skipRefresh?: boolean }) => Promise<string | null>
+  updateEducations: (payload: Array<Omit<Education, 'profile_id'>>, opts?: { skipRefresh?: boolean }) => Promise<string | null>
+  refreshProfile: () => Promise<void>
 }) {
   const [profileForm, setProfileForm] = useState(() => createProfileForm(profile))
   const [companyForms, setCompanyForms] = useState(() =>
@@ -257,6 +257,40 @@ function ProfileFormCard({
   const [saving, setSaving] = useState(false)
   const [isWorkModeOpen, setIsWorkModeOpen] = useState(false)
   const workModeRef = useRef<HTMLDivElement | null>(null)
+  const personalSectionRef = useRef<HTMLElement | null>(null)
+  const companySectionRef = useRef<HTMLElement | null>(null)
+  const educationSectionRef = useRef<HTMLElement | null>(null)
+
+  // Keep local form state in sync after refreshProfile() updates context.
+  // Previously this was done via a changing `key` (which remounted the component and broke timing).
+  useEffect(() => {
+    if (saving) return
+    setProfileForm(createProfileForm(profile))
+    setCompanyForms(
+      sortCompanyForms(companies.length > 0 ? companies.map((company) => createCompanyForm(company)) : []),
+    )
+    setEducationForms(
+      sortEducationForms(
+        educations.length > 0 ? educations.map((education) => createEducationForm(education)) : [],
+      ),
+    )
+    setActiveCompanyIndex(0)
+    setActiveEducationIndex(0)
+    setIsWorkModeOpen(false)
+  }, [companies, educations, profile, saving])
+
+  const toastThenEnable = (type: 'success' | 'error', message: string) => {
+    // Keep the button in loading state until we've computed + emitted the toast.
+    if (type === 'error') toast.error(message)
+    else toast.success(message)
+    setSaving(false)
+  }
+
+  const scrollToSection = (ref: React.RefObject<HTMLElement | null>) => {
+    const node = ref.current
+    if (!node) return
+    node.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   useEffect(() => {
     if (!isWorkModeOpen) return
@@ -377,8 +411,6 @@ function ProfileFormCard({
       )
       return sorted
     })
-    const newEducation = createEducationForm()
-    void newEducation
   }
 
   const handleRemoveEducation = (index: number) => {
@@ -472,54 +504,227 @@ function ProfileFormCard({
     void nextEducationErrors
 
     if (Object.keys(nextErrors).length > 0 || Object.keys(nextEducationErrors).length > 0) {
-      setSaving(false)
-      toast.error('Please fix the date errors before saving.')
+      toastThenEnable('error', 'Please fix the date errors before saving.')
       return
     }
 
-    const profileError = await updateProfile({
-      first_name: profileForm.first_name,
-      middle_name: profileForm.middle_name || null,
-      last_name: profileForm.last_name,
-      role_title: profileForm.role_title,
-      location: profileForm.location,
-      linkedin_url: profileForm.linkedin_url || null,
-      phone_number: profileForm.phone_number || null,
+    const normalize = (value: unknown) => (value ?? '').toString().trim()
+    const normalizeNull = (value: unknown) => {
+      const s = normalize(value)
+      return s ? s : null
+    }
+    const normalizeBool = (value: unknown) => Boolean(value)
+
+    const buildIdMap = <T extends { id?: string | null }>(items: T[]) => {
+      const map = new Map<string, T>()
+      for (const it of items) {
+        const id = (it.id ?? '').toString().trim()
+        if (id) map.set(id, it)
+      }
+      return map
+    }
+
+    const originalCompaniesById = buildIdMap(companies)
+    const originalEducationsById = buildIdMap(educations)
+
+    const nextCompanyIds = new Set(companyForms.map((c) => normalize(c.id)).filter(Boolean))
+    const nextEducationIds = new Set(educationForms.map((e) => normalize(e.id)).filter(Boolean))
+
+    const isMeaningfulCompany = (c: CompanyForm) =>
+      Boolean(normalize(c.company_name) || normalize(c.title) || normalize(c.start_date) || normalize(c.end_date))
+    const isMeaningfulEducation = (e: EducationForm) =>
+      Boolean(normalize(e.school_name) || normalize(e.degree) || normalize(e.field_of_study) || normalize(e.start_date) || normalize(e.end_date))
+
+    const missingPersonalRequired =
+      !normalize(profileForm.first_name) ||
+      !normalize(profileForm.last_name) ||
+      !normalize(profileForm.role_title) ||
+      !normalize(profileForm.location)
+
+    if (missingPersonalRequired) {
+      toastThenEnable('error', 'Please fill all required (*) personal information fields before saving.')
+      scrollToSection(personalSectionRef)
+      return
+    }
+
+    const missingRequiredCompanyIndexes: number[] = []
+    companyForms.forEach((company, index) => {
+      if (!isMeaningfulCompany(company)) return
+      const missing =
+        !normalize(company.company_name) ||
+        !normalize(company.title) ||
+        !normalize(company.work_mode) ||
+        !normalize(company.start_date) ||
+        (!company.is_current && !normalize(company.end_date))
+      if (missing) missingRequiredCompanyIndexes.push(index)
     })
 
-    const companyError = await updateCompanies(
-      companyForms.map((companyForm) => ({
-        id: companyForm.id,
-        company_name: companyForm.company_name,
-        start_date: companyForm.start_date || null,
-        end_date: companyForm.is_current ? null : companyForm.end_date || null,
-        is_current: companyForm.is_current,
-        title: companyForm.title || null,
-        work_mode: companyForm.work_mode,
-        location: companyForm.location || null,
-      })),
-    )
+    const missingRequiredEducationIndexes: number[] = []
+    educationForms.forEach((education, index) => {
+      if (!isMeaningfulEducation(education)) return
+      const missing =
+        !normalize(education.school_name) ||
+        !normalize(education.degree) ||
+        !normalize(education.field_of_study) ||
+        !normalize(education.start_date) ||
+        (!education.is_current && !normalize(education.end_date))
+      if (missing) missingRequiredEducationIndexes.push(index)
+    })
 
-    const educationError = await updateEducations(
-      educationForms.map((educationForm) => ({
-        id: educationForm.id,
-        school_name: educationForm.school_name,
-        degree: educationForm.degree || null,
-        field_of_study: educationForm.field_of_study || null,
-        start_date: educationForm.start_date || null,
-        end_date: educationForm.is_current ? null : educationForm.end_date || null,
-        is_current: educationForm.is_current,
-        location: educationForm.location || null,
-      })),
-    )
+    if (missingRequiredCompanyIndexes.length > 0 || missingRequiredEducationIndexes.length > 0) {
+      const parts: string[] = []
+      if (missingRequiredCompanyIndexes.length > 0) {
+        parts.push(`Company ${missingRequiredCompanyIndexes[0] + 1}`)
+        setActiveCompanyIndex(missingRequiredCompanyIndexes[0])
+        scrollToSection(companySectionRef)
+      }
+      if (missingRequiredEducationIndexes.length > 0) {
+        parts.push(`Education ${missingRequiredEducationIndexes[0] + 1}`)
+        setActiveEducationIndex(missingRequiredEducationIndexes[0])
+        if (missingRequiredCompanyIndexes.length === 0) {
+          scrollToSection(educationSectionRef)
+        }
+      }
+      const suffix =
+        missingRequiredCompanyIndexes.length + missingRequiredEducationIndexes.length > 1
+          ? 'entries'
+          : 'entry'
+      toastThenEnable('error', `Please fill all required (*) fields for ${parts.join(' and ')} ${suffix} before saving.`)
+      return
+    }
+
+    const companyAdded = companyForms.filter((c) => {
+      const id = normalize(c.id)
+      return isMeaningfulCompany(c) && (!id || !originalCompaniesById.has(id))
+    }).length
+    const companyRemoved = companies.filter((c) => {
+      const id = normalize(c.id)
+      return id && !nextCompanyIds.has(id)
+    }).length
+    const companyUpdated = companyForms.filter((c) => {
+      const id = normalize(c.id)
+      if (!id) return false
+      const original = originalCompaniesById.get(id)
+      if (!original) return false
+      return (
+        normalize(c.company_name) !== normalize(original.company_name) ||
+        normalize(c.start_date) !== normalize((original.start_date ?? '').toString().slice(0, 7)) ||
+        normalizeBool(c.is_current) !== normalizeBool(original.is_current) ||
+        normalize(c.end_date) !== normalize((original.end_date ?? '').toString().slice(0, 7)) ||
+        normalize(c.title) !== normalize(original.title) ||
+        normalize(c.work_mode) !== normalize(original.work_mode) ||
+        normalizeNull(c.location) !== normalizeNull(original.location)
+      )
+    }).length
+
+    const educationAdded = educationForms.filter((e) => {
+      const id = normalize(e.id)
+      return isMeaningfulEducation(e) && (!id || !originalEducationsById.has(id))
+    }).length
+    const educationRemoved = educations.filter((e) => {
+      const id = normalize(e.id)
+      return id && !nextEducationIds.has(id)
+    }).length
+    const educationUpdated = educationForms.filter((e) => {
+      const id = normalize(e.id)
+      if (!id) return false
+      const original = originalEducationsById.get(id)
+      if (!original) return false
+      return (
+        normalize(e.school_name) !== normalize(original.school_name) ||
+        normalize(e.degree) !== normalize(original.degree) ||
+        normalize(e.field_of_study) !== normalize(original.field_of_study) ||
+        normalize(e.start_date) !== normalize((original.start_date ?? '').toString().slice(0, 7)) ||
+        normalizeBool(e.is_current) !== normalizeBool(original.is_current) ||
+        normalize(e.end_date) !== normalize((original.end_date ?? '').toString().slice(0, 7)) ||
+        normalizeNull(e.location) !== normalizeNull(original.location)
+      )
+    }).length
+
+    const profileUpdated =
+      normalize(profileForm.first_name) !== normalize(profile.first_name) ||
+      normalize(profileForm.middle_name) !== normalize(profile.middle_name) ||
+      normalize(profileForm.last_name) !== normalize(profile.last_name) ||
+      normalize(profileForm.role_title) !== normalize(profile.role_title) ||
+      normalize(profileForm.location) !== normalize(profile.location) ||
+      normalizeNull(profileForm.linkedin_url) !== normalizeNull(profile.linkedin_url) ||
+      normalizeNull(profileForm.phone_number) !== normalizeNull(profile.phone_number)
+
+    const hasAnyChange =
+      profileUpdated ||
+      companyAdded > 0 ||
+      companyUpdated > 0 ||
+      companyRemoved > 0 ||
+      educationAdded > 0 ||
+      educationUpdated > 0 ||
+      educationRemoved > 0
+
+    if (!hasAnyChange) {
+      toastThenEnable('success', 'No changes to save.')
+      return
+    }
+
+    const [profileError, companyError, educationError] = await Promise.all([
+      updateProfile(
+        {
+          first_name: profileForm.first_name,
+          middle_name: profileForm.middle_name || null,
+          last_name: profileForm.last_name,
+          role_title: profileForm.role_title,
+          location: profileForm.location,
+          linkedin_url: profileForm.linkedin_url || null,
+          phone_number: profileForm.phone_number || null,
+        },
+        { skipRefresh: true },
+      ),
+      updateCompanies(
+        companyForms.map((companyForm) => ({
+          id: companyForm.id,
+          company_name: companyForm.company_name,
+          start_date: companyForm.start_date || null,
+          end_date: companyForm.is_current ? null : companyForm.end_date || null,
+          is_current: companyForm.is_current,
+          title: companyForm.title || null,
+          work_mode: companyForm.work_mode,
+          location: companyForm.location || null,
+        })),
+        { skipRefresh: true },
+      ),
+      updateEducations(
+        educationForms.map((educationForm) => ({
+          id: educationForm.id,
+          school_name: educationForm.school_name,
+          degree: educationForm.degree || null,
+          field_of_study: educationForm.field_of_study || null,
+          start_date: educationForm.start_date || null,
+          end_date: educationForm.is_current ? null : educationForm.end_date || null,
+          is_current: educationForm.is_current,
+          location: educationForm.location || null,
+        })),
+        { skipRefresh: true },
+      ),
+    ])
+
+    if (!profileError && !companyError && !educationError) {
+      await refreshProfile()
+    }
 
     const combinedError = profileError ?? companyError ?? educationError
     if (combinedError) {
-      toast.error(combinedError)
+      toastThenEnable('error', combinedError)
     } else {
-      toast.success('Profile updated successfully.')
+      const fmt = (n: number, singular: string, plural = `${singular}s`) =>
+        `${n} ${n === 1 ? singular : plural}`
+      const parts: string[] = []
+      if (profileUpdated) parts.push('profile updated')
+      if (companyAdded) parts.push(`${fmt(companyAdded, 'company')} added`)
+      if (companyUpdated) parts.push(`${fmt(companyUpdated, 'company')} updated`)
+      if (companyRemoved) parts.push(`${fmt(companyRemoved, 'company')} removed`)
+      if (educationAdded) parts.push(`${fmt(educationAdded, 'education')} added`)
+      if (educationUpdated) parts.push(`${fmt(educationUpdated, 'education')} updated`)
+      if (educationRemoved) parts.push(`${fmt(educationRemoved, 'education')} removed`)
+      toastThenEnable('success', parts.length > 0 ? `Saved: ${parts.join(', ')}.` : 'Saved.')
     }
-    setSaving(false)
   }
 
   return (
@@ -532,7 +737,7 @@ function ProfileFormCard({
         </p>
       </div>
       <form onSubmit={handleSubmit} className="grid gap-5 lg:grid-cols-2">
-  <section className="ui-card lg:col-span-2">
+        <section ref={personalSectionRef} className="ui-card lg:col-span-2">
           <h2 className="flex items-center gap-2 text-base font-semibold text-white">
             <FiUser className="text-indigo-300" /> Personal information
           </h2>
@@ -620,7 +825,7 @@ function ProfileFormCard({
             </label>
           </div>
         </section>
-        <section className="ui-card">
+        <section ref={companySectionRef} className="ui-card">
           <div className="flex flex-col items-start gap-3">
             <h2 className="flex items-center gap-2 text-base font-semibold text-white">
               <FiBriefcase className="text-indigo-300" /> Company history
@@ -791,7 +996,12 @@ function ProfileFormCard({
                       />
                     </label>
                     <label className="text-xs font-medium text-slate-300">
-                      End date <span className="text-slate-400">(optional)</span>
+                      End date{' '}
+                      {companyForms[activeCompanyIndex].is_current ? (
+                        <span className="text-slate-400">(optional)</span>
+                      ) : (
+                        <span className="text-red-400">*</span>
+                      )}
                       <input
                         type="month"
                         name="end_date"
@@ -821,7 +1031,7 @@ function ProfileFormCard({
             )}
           </div>
         </section>
-        <section className="ui-card">
+        <section ref={educationSectionRef} className="ui-card">
           <div className="flex flex-col items-start gap-3">
             <h2 className="flex items-center gap-2 text-base font-semibold text-white">
               <FiBookOpen className="text-indigo-300" /> Education
@@ -932,7 +1142,12 @@ function ProfileFormCard({
                       />
                     </label>
                     <label className="text-xs font-medium text-slate-300">
-                      End date <span className="text-slate-400">(optional)</span>
+                      End date{' '}
+                      {educationForms[activeEducationIndex].is_current ? (
+                        <span className="text-slate-400">(optional)</span>
+                      ) : (
+                        <span className="text-red-400">*</span>
+                      )}
                       <input
                         type="month"
                         name="end_date"
