@@ -14,7 +14,7 @@ const educationColumns =
   'id, profile_id, school_name, degree, field_of_study, start_date, end_date, is_current, location' as const
 
 export const appliedJobsWithProfileSelect =
-  'id, profile_id, folder_name, status, company_name, job_title, job_description, skills, resume_snapshot, created_at, profiles(first_name,last_name,email)' as const
+  'id, profile_id, folder_name, status, company_name, job_title, job_description, skills, resume_snapshot, interview_meeting_link, interviewer_name, interviewer_country, interviewer_linkedin_url, interview_notes, created_at, profiles(first_name,last_name,email)' as const
 
 export async function fetchProfileByUserId(client: Supabase, userId: string) {
   return client.from('profiles').select(profileColumns).eq('id', userId).maybeSingle()

@@ -92,5 +92,10 @@ export type AppliedJob = {
   skills?: string[] | null
   /** Populated for saves from Resume builder; use for history / detail views. */
   resume_snapshot?: AppliedJobResumeSnapshot | null
+  interview_meeting_link?: string | null
+  interviewer_name?: string | null
+  interviewer_country?: string | null
+  interviewer_linkedin_url?: string | null
+  interview_notes?: string | null
   created_at?: string | null
 }

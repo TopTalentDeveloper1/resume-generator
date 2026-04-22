@@ -136,6 +136,11 @@ export interface Database {
           job_description: string
           skills: string[]
           resume_snapshot: Json | null
+          interview_meeting_link: string | null
+          interviewer_name: string | null
+          interviewer_country: string | null
+          interviewer_linkedin_url: string | null
+          interview_notes: string | null
           created_at: string
         }
         Insert: {
@@ -148,6 +153,11 @@ export interface Database {
           job_description: string
           skills?: string[]
           resume_snapshot?: Json | null
+          interview_meeting_link?: string | null
+          interviewer_name?: string | null
+          interviewer_country?: string | null
+          interviewer_linkedin_url?: string | null
+          interview_notes?: string | null
         }
         Update: {
           id?: string
@@ -159,6 +169,11 @@ export interface Database {
           job_description?: string
           skills?: string[]
           resume_snapshot?: Json | null
+          interview_meeting_link?: string | null
+          interviewer_name?: string | null
+          interviewer_country?: string | null
+          interviewer_linkedin_url?: string | null
+          interview_notes?: string | null
           created_at?: string
         }
         Relationships: []
