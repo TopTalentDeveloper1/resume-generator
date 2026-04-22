@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   DndContext,
   type DragEndEvent,
@@ -45,7 +45,12 @@ import { CustomSelect } from '@/shared/ui/CustomSelect'
 import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import toast from 'react-hot-toast'
 import { supabase } from '../lib/supabaseClient'
-import { insertAppliedJob } from '../lib/supabase/repositories'
+import {
+  fetchAppliedJobCompanyNameSuggestions,
+  fetchAppliedJobTitleSuggestionsForCompany,
+  insertAppliedJob,
+  updateAppliedJob,
+} from '../lib/supabase/repositories'
 import { buildResumePdfBlob } from '../lib/resumePdf'
 import { DEFAULT_RESUME_STYLE_ID, getResumeTheme, RESUME_THEMES, type ResumeStyleId } from '../lib/resumeStyles'
 import {
@@ -445,7 +450,15 @@ export default function ResumeBuilder() {
   const [isGenerating, setIsGenerating] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
-  const [hasGenerated, setHasGenerated] = useState(false)
+  const lastSavedAppliedJobFingerprintRef = useRef<string | null>(null)
+  const [companySuggestions, setCompanySuggestions] = useState<string[]>([])
+  const [companySuggestOpen, setCompanySuggestOpen] = useState(false)
+  const [companySuggestActiveIndex, setCompanySuggestActiveIndex] = useState(-1)
+  const companySuggestCloseTimerRef = useRef<number | null>(null)
+  const [titleSuggestions, setTitleSuggestions] = useState<string[]>([])
+  const [titleSuggestOpen, setTitleSuggestOpen] = useState(false)
+  const [titleSuggestActiveIndex, setTitleSuggestActiveIndex] = useState(-1)
+  const titleSuggestCloseTimerRef = useRef<number | null>(null)
   // skillInput removed: technical skills now uses bullet-style “+ Add skill line”
   const [downloadHandle, setDownloadHandle] = useState<FileSystemDirectoryHandle | null>(null)
   const [downloadHandleName, setDownloadHandleName] = useState<string | null>(null)
@@ -467,6 +480,211 @@ export default function ResumeBuilder() {
     !usesGroupedSkillLines &&
     resumeSkillLines.length > 0 &&
     resumeSkillLines.some((line) => line.includes(':'))
+
+  const hasAnyWorkBullets = useMemo(
+    () =>
+      (draft.workHistory ?? []).some((w) =>
+        (w.bullets ?? []).some((b) => Boolean((b ?? '').trim())),
+      ),
+    [draft.workHistory],
+  )
+
+  const hasResumeContent = Boolean(
+    draft.summary.trim() ||
+      (draft.skillDisplayLines ?? []).some((l) => l.trim()) ||
+      resumeSkillLines.some((l) => l.trim()) ||
+      hasAnyWorkBullets ||
+      draft.coverLetter.trim(),
+  )
+
+  const buildResumeSnapshotForSave = (d: ResumeDraft) => ({
+    summary: d.summary,
+    skills: d.skills,
+    ...(d.skillDisplayLines && d.skillDisplayLines.length > 0 ? { skillDisplayLines: d.skillDisplayLines } : {}),
+    workHistory: d.workHistory,
+    education: d.education,
+    coverLetter: d.coverLetter,
+  })
+
+  const buildAppliedJobSaveFingerprint = (opts: {
+    profileId: string
+    companyName: string
+    jobTitle: string
+    jobDescription: string
+    draft: ResumeDraft
+  }) =>
+    JSON.stringify({
+      profile_id: opts.profileId,
+      company_name: opts.companyName.trim() || null,
+      job_title: opts.jobTitle.trim() || null,
+      job_description: opts.jobDescription.trim(),
+      skills: opts.draft.skills,
+      resume_snapshot: buildResumeSnapshotForSave(opts.draft),
+    })
+
+  const currentAppliedJobFingerprint = useMemo(
+    () =>
+      profile?.id
+        ? buildAppliedJobSaveFingerprint({
+            profileId: profile.id,
+            companyName,
+            jobTitle,
+            jobDescription: notes,
+            draft,
+          })
+        : null,
+    [profile?.id, companyName, jobTitle, notes, draft],
+  )
+
+  const isSyncedWithLastSave =
+    lastSavedAppliedJobFingerprintRef.current != null &&
+    currentAppliedJobFingerprint === lastSavedAppliedJobFingerprintRef.current
+
+  const canDownloadResume =
+    Boolean(downloadHandle) &&
+    hasResumeContent &&
+    !isSaving &&
+    !isGenerating &&
+    isSyncedWithLastSave
+
+  useEffect(() => {
+    if (lastSavedAppliedJobFingerprintRef.current == null) return
+    if (currentAppliedJobFingerprint !== lastSavedAppliedJobFingerprintRef.current) {
+      setIsSaved(false)
+    }
+  }, [currentAppliedJobFingerprint])
+
+  useEffect(() => {
+    const profileId = profile?.id
+    if (!profileId) {
+      setCompanySuggestions([])
+      return
+    }
+    let cancelled = false
+    ;(async () => {
+      const { data, error } = await fetchAppliedJobCompanyNameSuggestions(supabase, { profileId })
+      if (cancelled) return
+      if (error) {
+        setCompanySuggestions([])
+        return
+      }
+      const seen = new Set<string>()
+      const names: string[] = []
+      for (const row of data ?? []) {
+        const raw = (row as unknown as { company_name?: string | null }).company_name ?? null
+        const trimmed = (raw ?? '').trim()
+        if (!trimmed) continue
+        const key = trimmed.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        names.push(trimmed)
+        if (names.length >= 40) break
+      }
+      setCompanySuggestions(names)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [profile?.id])
+
+  useEffect(() => {
+    const profileId = profile?.id
+    const company = companyName.trim()
+    if (!profileId || !company) {
+      setTitleSuggestions([])
+      return
+    }
+    let cancelled = false
+    ;(async () => {
+      const { data, error } = await fetchAppliedJobTitleSuggestionsForCompany(supabase, {
+        profileId,
+        companyName: company,
+      })
+      if (cancelled) return
+      if (error) {
+        setTitleSuggestions([])
+        return
+      }
+      const seen = new Set<string>()
+      const titles: string[] = []
+      for (const row of data ?? []) {
+        const raw = (row as unknown as { job_title?: string | null }).job_title ?? null
+        const trimmed = (raw ?? '').trim()
+        if (!trimmed) continue
+        const key = trimmed.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        titles.push(trimmed)
+        if (titles.length >= 30) break
+      }
+      setTitleSuggestions(titles)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [profile?.id, companyName])
+
+  const filteredCompanySuggestions = useMemo(() => {
+    const q = companyName.trim().toLowerCase()
+    if (!q) return companySuggestions.slice(0, 10)
+    return companySuggestions.filter((n) => n.toLowerCase().includes(q)).slice(0, 10)
+  }, [companyName, companySuggestions])
+
+  const filteredTitleSuggestions = useMemo(() => {
+    const q = jobTitle.trim().toLowerCase()
+    if (!q) return titleSuggestions.slice(0, 10)
+    return titleSuggestions.filter((t) => t.toLowerCase().includes(q)).slice(0, 10)
+  }, [jobTitle, titleSuggestions])
+
+  useEffect(() => {
+    setTitleSuggestActiveIndex(filteredTitleSuggestions.length > 0 ? 0 : -1)
+  }, [jobTitle, filteredTitleSuggestions.length])
+
+  useEffect(() => {
+    setCompanySuggestActiveIndex(filteredCompanySuggestions.length > 0 ? 0 : -1)
+  }, [companyName, filteredCompanySuggestions.length])
+
+  const clearCompanySuggestCloseTimer = () => {
+    if (companySuggestCloseTimerRef.current != null) {
+      window.clearTimeout(companySuggestCloseTimerRef.current)
+      companySuggestCloseTimerRef.current = null
+    }
+  }
+
+  const scheduleCloseCompanySuggest = () => {
+    clearCompanySuggestCloseTimer()
+    companySuggestCloseTimerRef.current = window.setTimeout(() => {
+      setCompanySuggestOpen(false)
+      companySuggestCloseTimerRef.current = null
+    }, 120)
+  }
+
+  const applyCompanySuggestion = (name: string) => {
+    setCompanyName(name)
+    setCompanySuggestOpen(false)
+    markUnsaved()
+  }
+
+  const clearTitleSuggestCloseTimer = () => {
+    if (titleSuggestCloseTimerRef.current != null) {
+      window.clearTimeout(titleSuggestCloseTimerRef.current)
+      titleSuggestCloseTimerRef.current = null
+    }
+  }
+
+  const scheduleCloseTitleSuggest = () => {
+    clearTitleSuggestCloseTimer()
+    titleSuggestCloseTimerRef.current = window.setTimeout(() => {
+      setTitleSuggestOpen(false)
+      titleSuggestCloseTimerRef.current = null
+    }, 120)
+  }
+
+  const applyTitleSuggestion = (title: string) => {
+    setJobTitle(title)
+    setTitleSuggestOpen(false)
+    markUnsaved()
+  }
 
   const [skillSortIds, setSkillSortIds] = useState<string[]>([])
   const [bulletSortIdsByCompany, setBulletSortIdsByCompany] = useState<Record<string, string[]>>({})
@@ -715,26 +933,33 @@ export default function ResumeBuilder() {
 
   const markUnsaved = () => {
     setIsSaved(false)
-    setHasGenerated(false)
   }
 
   const updateDraft = (updater: (prev: ResumeDraft) => ResumeDraft) => {
     setDraft((prev) => updater(prev))
     setIsSaved(false)
     setIsDraftDirty(true)
-    setHasGenerated(false)
   }
 
   const handleReset = () => {
+    // Full session reset: draft + generation notes + layout picks on this page + DnD row ids.
+    // (Download folder stays — it is a browser/OS preference, not part of the resume draft.)
+    setIsGenerating(false)
     setDraft(baseDraft)
     setNotes('')
     setCompanyName('')
     setJobTitle('')
     setResumeJobType('default')
     setCustomPromptInstructions('')
+    setResumeStyleId(DEFAULT_RESUME_STYLE_ID)
+    setResumeHeaderLayoutId(DEFAULT_RESUME_HEADER_LAYOUT_ID)
+    setSkillSortIds([])
+    setBulletSortIdsByCompany(
+      Object.fromEntries(baseDraft.workHistory.map((w) => [w.id, [] as string[]])),
+    )
     setIsSaved(false)
     setIsDraftDirty(false)
-    setHasGenerated(false)
+    lastSavedAppliedJobFingerprintRef.current = null
   }
 
   useEffect(() => {
@@ -1062,24 +1287,18 @@ export default function ResumeBuilder() {
           workHistory,
         }
       })
-      setHasGenerated(true)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to generate content.'
       toast.error(message)
       updateDraft((prev) => buildMockResume(prev, profile))
-      setHasGenerated(true)
     } finally {
       setIsGenerating(false)
     }
   }
 
   const handleSave = async () => {
-    if (isSaved || isSaving) return
-    if (!hasGenerated) {
-      const msg = 'Please generate a resume before saving.'
-      toast.error(msg)
-      return
-    }
+    if (isSaving) return
+    if (isSaved && isSyncedWithLastSave) return
     if (!profile?.id) {
       const msg = 'Unable to save without a profile.'
       toast.error(msg)
@@ -1100,40 +1319,82 @@ export default function ResumeBuilder() {
       toast.error(msg)
       return
     }
+    if (!hasResumeContent) {
+      toast.error('Add some resume content (skills/bullets/summary) or click Generate before saving.')
+      return
+    }
 
     setIsSaving(true)
     const resolvedCompanyName = companyName.trim()
     const resolvedJobTitle = jobTitle.trim()
     const fileNames = buildFileNames(profile, resolvedCompanyName, resolvedJobTitle)
-    const resumeSnapshot = {
-      summary: draft.summary,
-      skills: draft.skills,
-      ...(draft.skillDisplayLines && draft.skillDisplayLines.length > 0
-        ? { skillDisplayLines: draft.skillDisplayLines }
-        : {}),
-      workHistory: draft.workHistory,
-      education: draft.education,
-      coverLetter: draft.coverLetter,
+    const resumeSnapshot = buildResumeSnapshotForSave(draft)
+    const savedFingerprint = buildAppliedJobSaveFingerprint({
+      profileId: profile.id,
+      companyName: resolvedCompanyName,
+      jobTitle: resolvedJobTitle,
+      jobDescription: notes.trim(),
+      draft,
+    })
+
+    const { data: existingRow, error: existingError } = await supabase
+      .from('applied_jobs')
+      .select('id')
+      .eq('profile_id', profile.id)
+      .eq('company_name', resolvedCompanyName)
+      .eq('job_title', resolvedJobTitle)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (existingError) {
+      toast.error(existingError.message)
+      setIsSaving(false)
+      return
     }
 
-    const { error: insertError } = await insertAppliedJob(supabase, {
-      profile_id: profile.id,
+    const patch = {
       folder_name: fileNames.folderName,
-      status: 'applied',
+      status: 'applied' as const,
       company_name: resolvedCompanyName || null,
       job_title: resolvedJobTitle || null,
       job_description: notes.trim(),
       skills: draft.skills,
       resume_snapshot: resumeSnapshot,
-    })
+    }
 
-    if (insertError) {
-      toast.error(insertError.message)
+    const { error: writeError } = existingRow?.id
+      ? await updateAppliedJob(supabase, existingRow.id, patch, {
+          profileId: profile.id,
+          isAdmin: false,
+        })
+      : await insertAppliedJob(supabase, {
+          profile_id: profile.id,
+          ...patch,
+        })
+
+    if (writeError) {
+      toast.error(writeError.message)
       setIsSaving(false)
       return
     }
 
     // Applied job saved to DB; download uses folder_name subfolder and fixed filenames.
+    lastSavedAppliedJobFingerprintRef.current = savedFingerprint
+    setCompanySuggestions((prev) => {
+      const trimmed = resolvedCompanyName.trim()
+      if (!trimmed) return prev
+      const key = trimmed.toLowerCase()
+      const filtered = prev.filter((n) => n.toLowerCase() !== key)
+      return [trimmed, ...filtered].slice(0, 40)
+    })
+    setTitleSuggestions((prev) => {
+      const trimmed = resolvedJobTitle.trim()
+      if (!trimmed) return prev
+      const key = trimmed.toLowerCase()
+      const filtered = prev.filter((t) => t.toLowerCase() !== key)
+      return [trimmed, ...filtered].slice(0, 30)
+    })
     setIsSaved(true)
     setIsSaving(false)
   }
@@ -1179,6 +1440,21 @@ export default function ResumeBuilder() {
     // Require user to choose a download folder explicitly
     if (!downloadHandle) {
       toast.error('Pick a folder with Save as… (Chrome or Edge).')
+      return
+    }
+    if (!hasResumeContent) {
+      toast.error('Add resume content (skills/bullets/summary/cover letter) before downloading.')
+      return
+    }
+    if (!isSaved) {
+      toast.error('Save to the tracker first, then download (so files match what was stored).')
+      return
+    }
+    if (
+      lastSavedAppliedJobFingerprintRef.current == null ||
+      currentAppliedJobFingerprint !== lastSavedAppliedJobFingerprintRef.current
+    ) {
+      toast.error('You changed something after the last save. Click Save again before downloading.')
       return
     }
     const fullName = buildCandidateFullName(profile)
@@ -1642,7 +1918,8 @@ export default function ResumeBuilder() {
     const roleSlug = sanitizeFilePart(jobTitle || profile?.role_title || '', 'role')
     const companySlug = sanitizeFilePart(companyName || '', 'company')
     const folderName = `${fullNameSlug}_${roleSlug}_${companySlug}`
-    const coverText = draft.coverLetter || ''
+    const coverText = (draft.coverLetter ?? '').trim()
+    const coverTextNormalized = coverText.length > 0 ? coverText.replace(/\r?\n/g, '\r\n') + '\r\n' : ''
 
     try {
       const folderHandle = await downloadHandle.getDirectoryHandle(folderName, { create: true })
@@ -1658,14 +1935,19 @@ export default function ResumeBuilder() {
 
       const coverHandle = await folderHandle.getFileHandle('coverletter.txt', { create: true })
       const coverWritable = await coverHandle.createWritable()
-      await coverWritable.write(new Blob([coverText], { type: 'text/plain;charset=utf-8' }))
+      // Write plain string for maximum FileSystemAccess compatibility (Blob write can be flaky in some builds).
+      await coverWritable.write(coverTextNormalized)
       await coverWritable.close()
 
       toast.success(`Saved resume (DOCX + PDF), cover letter to ${folderName}`)
       return
-    } catch {
+    } catch (err) {
       // writing to persisted handle failed - instruct user to reselect
-      toast.error('Couldn’t save there. Use Save as… to pick the folder again.')
+      const message =
+        err instanceof Error && err.message
+          ? `Couldn’t save there: ${err.message}. Use Save as… to pick the folder again.`
+          : 'Couldn’t save there. Use Save as… to pick the folder again.'
+      toast.error(message)
       return
     }
   }
@@ -1716,7 +1998,7 @@ export default function ResumeBuilder() {
               <button
                 type="button"
                 onClick={handleReset}
-                disabled={isSaving}
+                disabled={isSaving || isGenerating}
                 className="inline-flex items-center gap-2 rounded-full border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200"
               >
                 <FiRefreshCw /> Reset
@@ -1726,27 +2008,186 @@ export default function ResumeBuilder() {
           <div className="mt-4 grid gap-3 md:grid-cols-2">
             <label className="text-xs font-medium text-slate-300">
               Company <span className="text-red-400">*</span>
-              <input
-                value={companyName}
-                onChange={(event) => {
-                  setCompanyName(event.target.value)
-                  markUnsaved()
-                }}
-                placeholder="e.g. Acme Corp"
-                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-              />
+              <div className="relative mt-2">
+                <input
+                  value={companyName}
+                  onChange={(event) => {
+                    setCompanyName(event.target.value)
+                    setCompanySuggestOpen(true)
+                    markUnsaved()
+                  }}
+                  onFocus={() => setCompanySuggestOpen(true)}
+                  onBlur={scheduleCloseCompanySuggest}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault()
+                      setCompanySuggestOpen(false)
+                      return
+                    }
+                    if (!companySuggestOpen) return
+                    if (event.key === 'ArrowDown') {
+                      event.preventDefault()
+                      setCompanySuggestActiveIndex((prev) => {
+                        const max = filteredCompanySuggestions.length - 1
+                        if (max < 0) return -1
+                        return Math.min(max, prev < 0 ? 0 : prev + 1)
+                      })
+                      return
+                    }
+                    if (event.key === 'ArrowUp') {
+                      event.preventDefault()
+                      setCompanySuggestActiveIndex((prev) => {
+                        const max = filteredCompanySuggestions.length - 1
+                        if (max < 0) return -1
+                        return Math.max(0, prev < 0 ? 0 : prev - 1)
+                      })
+                      return
+                    }
+                    if (event.key === 'Enter') {
+                      const idx = companySuggestActiveIndex
+                      if (idx >= 0 && idx < filteredCompanySuggestions.length) {
+                        event.preventDefault()
+                        applyCompanySuggestion(filteredCompanySuggestions[idx])
+                      }
+                    }
+                  }}
+                  placeholder="e.g. Acme Corp"
+                  className="w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                />
+                {companySuggestOpen && filteredCompanySuggestions.length > 0 && (
+                  <div
+                    onMouseDown={clearCompanySuggestCloseTimer}
+                    className="absolute left-0 right-0 z-20 mt-2 origin-top overflow-hidden rounded-2xl border border-white/10 bg-slate-950/95 shadow-[0_24px_70px_-40px_rgba(0,0,0,0.9)] backdrop-blur transition"
+                  >
+                    <ul className="max-h-56 overflow-auto app-scrollbar">
+                      {filteredCompanySuggestions.map((name, idx) => {
+                        const q = companyName.trim()
+                        const qLower = q.toLowerCase()
+                        const nameLower = name.toLowerCase()
+                        const matchIndex = q ? nameLower.indexOf(qLower) : -1
+                        const before = matchIndex >= 0 ? name.slice(0, matchIndex) : name
+                        const match = matchIndex >= 0 ? name.slice(matchIndex, matchIndex + q.length) : ''
+                        const after = matchIndex >= 0 ? name.slice(matchIndex + q.length) : ''
+                        const isActive = idx === companySuggestActiveIndex
+                        return (
+                        <li key={name}>
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              applyCompanySuggestion(name)
+                            }}
+                            className={`w-full px-4 py-2 text-left text-[13px] text-slate-200 hover:bg-indigo-500/15 hover:text-white ${
+                              isActive ? 'bg-indigo-500/15 text-white' : ''
+                            }`}
+                          >
+                            {matchIndex >= 0 ? (
+                              <>
+                                {before}
+                                <span className="font-semibold text-indigo-200">{match}</span>
+                                {after}
+                              </>
+                            ) : (
+                              name
+                            )}
+                          </button>
+                        </li>
+                      )})}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </label>
             <label className="text-xs font-medium text-slate-300">
               Job title <span className="text-red-400">*</span>
-              <input
-                value={jobTitle}
-                onChange={(event) => {
-                  setJobTitle(event.target.value)
-                  markUnsaved()
-                }}
-                placeholder="e.g. Senior Engineer"
-                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-              />
+              <div className="relative mt-2">
+                <input
+                  value={jobTitle}
+                  onChange={(event) => {
+                    setJobTitle(event.target.value)
+                    setTitleSuggestOpen(true)
+                    markUnsaved()
+                  }}
+                  onFocus={() => setTitleSuggestOpen(true)}
+                  onBlur={scheduleCloseTitleSuggest}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault()
+                      setTitleSuggestOpen(false)
+                      return
+                    }
+                    if (!titleSuggestOpen) return
+                    if (event.key === 'ArrowDown') {
+                      event.preventDefault()
+                      setTitleSuggestActiveIndex((prev) => {
+                        const max = filteredTitleSuggestions.length - 1
+                        if (max < 0) return -1
+                        return Math.min(max, prev < 0 ? 0 : prev + 1)
+                      })
+                      return
+                    }
+                    if (event.key === 'ArrowUp') {
+                      event.preventDefault()
+                      setTitleSuggestActiveIndex((prev) => {
+                        const max = filteredTitleSuggestions.length - 1
+                        if (max < 0) return -1
+                        return Math.max(0, prev < 0 ? 0 : prev - 1)
+                      })
+                      return
+                    }
+                    if (event.key === 'Enter') {
+                      const idx = titleSuggestActiveIndex
+                      if (idx >= 0 && idx < filteredTitleSuggestions.length) {
+                        event.preventDefault()
+                        applyTitleSuggestion(filteredTitleSuggestions[idx])
+                      }
+                    }
+                  }}
+                  placeholder={companyName.trim() ? 'e.g. Senior Engineer' : 'Pick a company to see past titles'}
+                  className="w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+                />
+                {titleSuggestOpen && filteredTitleSuggestions.length > 0 && (
+                  <div
+                    onMouseDown={clearTitleSuggestCloseTimer}
+                    className="absolute left-0 right-0 z-20 mt-2 origin-top overflow-hidden rounded-2xl border border-white/10 bg-slate-950/95 shadow-[0_24px_70px_-40px_rgba(0,0,0,0.9)] backdrop-blur transition"
+                  >
+                    <ul className="max-h-56 overflow-auto app-scrollbar">
+                      {filteredTitleSuggestions.map((title, idx) => {
+                        const q = jobTitle.trim()
+                        const qLower = q.toLowerCase()
+                        const titleLower = title.toLowerCase()
+                        const matchIndex = q ? titleLower.indexOf(qLower) : -1
+                        const before = matchIndex >= 0 ? title.slice(0, matchIndex) : title
+                        const match = matchIndex >= 0 ? title.slice(matchIndex, matchIndex + q.length) : ''
+                        const after = matchIndex >= 0 ? title.slice(matchIndex + q.length) : ''
+                        const isActive = idx === titleSuggestActiveIndex
+                        return (
+                          <li key={`${title}-${idx}`}>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => applyTitleSuggestion(title)}
+                              className={`w-full px-4 py-2 text-left text-[13px] text-slate-200 hover:bg-indigo-500/15 hover:text-white ${
+                                isActive ? 'bg-indigo-500/15 text-white' : ''
+                              }`}
+                            >
+                              {matchIndex >= 0 ? (
+                                <>
+                                  {before}
+                                  <span className="font-semibold text-indigo-200">{match}</span>
+                                  {after}
+                                </>
+                              ) : (
+                                title
+                              )}
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
+              </div>
             </label>
             <label className="text-xs font-medium text-slate-300">
               Resume style
@@ -2083,7 +2524,7 @@ export default function ResumeBuilder() {
           <button
             type="button"
             onClick={handleSave}
-            disabled={isSaving || isSaved || !hasGenerated}
+            disabled={isSaving || (isSaved && isSyncedWithLastSave)}
             className="inline-flex items-center gap-2 rounded-full bg-emerald-500/80 px-5 py-2 text-xs font-semibold text-white transition hover:-translate-y-0.5 hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? (
@@ -2091,7 +2532,7 @@ export default function ResumeBuilder() {
                 <LoadingSpinner label="Saving application" />
                 Saving...
               </>
-            ) : isSaved ? (
+            ) : isSaved && isSyncedWithLastSave ? (
               <>
                 <FiSave /> Saved
               </>
@@ -2104,8 +2545,9 @@ export default function ResumeBuilder() {
           <button
             type="button"
             onClick={handleDownloadResume}
-            disabled={!isSaved || isSaving}
-            className="inline-flex items-center gap-2 rounded-full border border-white/10 px-5 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200 disabled:cursor-not-allowed disabled:opacity-40"
+            className={`inline-flex items-center gap-2 rounded-full border border-white/10 px-5 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 hover:text-indigo-200 ${
+              canDownloadResume ? '' : 'cursor-not-allowed opacity-40'
+            }`}
           >
             <FiDownload /> Download
           </button>

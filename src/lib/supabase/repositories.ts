@@ -98,6 +98,39 @@ export async function insertAppliedJob(
   return client.from('applied_jobs').insert(row)
 }
 
+export async function fetchAppliedJobCompanyNameSuggestions(
+  client: Supabase,
+  opts: { profileId: string; limit?: number },
+) {
+  const limit = Math.max(1, Math.min(200, opts.limit ?? 60))
+  return client
+    .from('applied_jobs')
+    .select('company_name, created_at')
+    .eq('profile_id', opts.profileId)
+    .not('company_name', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+}
+
+export async function fetchAppliedJobTitleSuggestionsForCompany(
+  client: Supabase,
+  opts: { profileId: string; companyName: string; limit?: number },
+) {
+  const limit = Math.max(1, Math.min(200, opts.limit ?? 80))
+  const company = opts.companyName.trim()
+  if (!company) {
+    return { data: [], error: null } as const
+  }
+  return client
+    .from('applied_jobs')
+    .select('job_title, created_at')
+    .eq('profile_id', opts.profileId)
+    .eq('company_name', company)
+    .not('job_title', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+}
+
 const sanitizeSearchForOrFilter = (value: string) =>
   value
     .trim()
