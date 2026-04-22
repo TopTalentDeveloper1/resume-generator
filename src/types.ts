@@ -54,6 +54,33 @@ export type Education = {
   location?: string | null
 }
 
+/** Shape of `applied_jobs.resume_snapshot` when saved from Resume builder. */
+export type AppliedJobResumeSnapshot = {
+  summary: string
+  skills: string[]
+  skillDisplayLines?: string[]
+  workHistory: Array<{
+    id: string
+    company: string
+    title: string
+    start: string
+    end: string
+    workMode?: 'remote' | 'hybrid' | 'onsite' | null
+    location: string
+    bullets: string[]
+  }>
+  education: Array<{
+    id: string
+    school: string
+    degree: string
+    field: string
+    start: string
+    end: string
+    location: string
+  }>
+  coverLetter: string
+}
+
 export type AppliedJob = {
   id: string
   profile_id: string
@@ -63,5 +90,7 @@ export type AppliedJob = {
   job_title?: string | null
   job_description: string
   skills?: string[] | null
+  /** Populated for saves from Resume builder; use for history / detail views. */
+  resume_snapshot?: AppliedJobResumeSnapshot | null
   created_at?: string | null
 }

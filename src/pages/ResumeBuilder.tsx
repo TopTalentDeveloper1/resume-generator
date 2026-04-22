@@ -1,7 +1,22 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  FiChevronDown,
-  FiChevronUp,
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import {
   FiDownload,
   FiFileText,
   FiPlus,
@@ -10,6 +25,7 @@ import {
   FiZap,
   FiTrash2,
 } from 'react-icons/fi'
+import { MdDragIndicator } from 'react-icons/md'
 import {
   AlignmentType,
   BorderStyle,
@@ -133,7 +149,7 @@ const buildInitialDraft = (
       end: company.is_current ? 'Present' : formatMonth(company.end_date),
       workMode: company.work_mode ?? null,
       location: company.location ?? '',
-      bullets: [''],
+      bullets: [],
     })),
     education: (educations ?? []).map((education) => ({
       id: education.id ?? `${education.school_name}-${education.start_date ?? ''}`,
@@ -215,6 +231,206 @@ const buildFileNames = (
   }
 }
 
+/** Lines used in DOCX/PDF “Technical skills” — matches `skillDisplayLines` when set, else derived from `skills`. */
+const getResumeTechnicalSkillDisplayLines = (d: ResumeDraft): string[] => {
+  if (Array.isArray(d.skillDisplayLines) && d.skillDisplayLines.length > 0) {
+    return d.skillDisplayLines
+  }
+  const rawSkills = d.skills.map((s) => s.trim()).filter(Boolean)
+  const categoryMap: Record<string, string[]> = {}
+  const uncategorized: string[] = []
+  for (const s of rawSkills) {
+    const parts = s.split(':').map((p) => p.trim()).filter(Boolean)
+    if (parts.length >= 2) {
+      const category = parts[0]
+      const item = parts.slice(1).join(':')
+      categoryMap[category] = categoryMap[category] ?? []
+      if (!categoryMap[category].includes(item)) categoryMap[category].push(item)
+    } else if (!uncategorized.includes(s)) {
+      uncategorized.push(s)
+    }
+  }
+  const fromCategories = [
+    ...Object.keys(categoryMap).map((cat) => `${cat}: ${categoryMap[cat].join(', ')}`),
+    ...uncategorized,
+  ]
+  return fromCategories.length > 0 ? fromCategories : rawSkills
+}
+
+/** Flat skill tokens for highlighting / DB — keeps `skills` in sync when editing display lines. */
+const flattenSkillsFromSkillDisplayLines = (lines: string[]): string[] => {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const line of lines) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    const idx = trimmed.indexOf(':')
+    const rest = idx >= 0 ? trimmed.slice(idx + 1) : trimmed
+    for (const part of rest.split(',').map((s) => s.trim()).filter(Boolean)) {
+      const k = part.toLowerCase()
+      if (!seen.has(k)) {
+        seen.add(k)
+        out.push(part)
+      }
+    }
+  }
+  return out
+}
+
+const getResumeSkillFlatKeywords = (d: ResumeDraft, displayLines: string[]): string[] => {
+  if (Array.isArray(d.skillDisplayLines) && d.skillDisplayLines.length > 0) {
+    return displayLines
+      .map((line) => line.split(':').slice(1).join(':'))
+      .map((s) => s.split(',').map((p) => p.trim()).filter(Boolean))
+      .flat()
+  }
+  const rawSkills = d.skills.map((s) => s.trim()).filter(Boolean)
+  const categoryMap: Record<string, string[]> = {}
+  for (const s of rawSkills) {
+    const parts = s.split(':').map((p) => p.trim()).filter(Boolean)
+    if (parts.length >= 2) {
+      const category = parts[0]
+      const item = parts.slice(1).join(':')
+      categoryMap[category] = categoryMap[category] ?? []
+      if (!categoryMap[category].includes(item)) categoryMap[category].push(item)
+    }
+  }
+  return Array.from(new Set(rawSkills.concat(...Object.values(categoryMap))))
+}
+
+const SkillResumeLineReadOnly = ({ line }: { line: string }) => {
+  const i = line.indexOf(':')
+  if (i === -1) {
+    return <span className="text-slate-100">{line}</span>
+  }
+  return (
+    <span className="text-sm leading-relaxed text-slate-200">
+      <span className="font-semibold text-white">{line.slice(0, i + 1)}</span>
+      {line.slice(i + 1)}
+    </span>
+  )
+}
+
+type SortableSkillLineRowProps = {
+  id: string
+  line: string
+  index: number
+  onLineChange: (index: number, value: string) => void
+  onRemove: (index: number) => void
+}
+
+function SortableSkillLineRow({ id, line, index, onLineChange, onRemove }: SortableSkillLineRowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 2 : undefined,
+  }
+  return (
+    <li
+      ref={setNodeRef}
+      style={style}
+      className={`flex flex-col gap-2 rounded-2xl border border-white/10 bg-slate-900/60 p-3 sm:flex-row sm:items-center sm:gap-3 ${
+        isDragging ? 'border-indigo-400/50 shadow-lg ring-1 ring-indigo-400/25' : ''
+      }`}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/10 bg-slate-950/40 px-2 py-1.5">
+        <button
+          type="button"
+          className="flex shrink-0 items-center justify-center cursor-grab touch-manipulation rounded-md border border-white/10 bg-slate-900/50 p-1 text-slate-500 transition hover:border-indigo-400/40 hover:text-indigo-200 active:cursor-grabbing"
+          aria-label="Drag to reorder skill line"
+          title="Drag to reorder"
+          {...attributes}
+          {...listeners}
+        >
+          <MdDragIndicator className="h-4 w-4" />
+        </button>
+        <span className="text-base leading-none text-indigo-200">•</span>
+        <input
+          value={line}
+          onChange={(event) => onLineChange(index, event.target.value)}
+          placeholder="Category: item1, item2"
+          className="min-w-0 flex-1 bg-transparent px-2 py-1 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
+        />
+      </div>
+      <div className="flex shrink-0 items-center justify-end">
+        <button
+          type="button"
+          title="Remove line"
+          onClick={() => onRemove(index)}
+          className="flex items-center justify-center rounded-lg border border-white/10 p-1.5 text-slate-400 transition hover:text-rose-300"
+        >
+          <FiTrash2 />
+        </button>
+      </div>
+    </li>
+  )
+}
+
+type SortableBulletRowProps = {
+  id: string
+  bullet: string
+  bulletIndex: number
+  companyIndex: number
+  onBulletChange: (companyIndex: number, bulletIndex: number, value: string) => void
+  onRemove: (companyIndex: number, bulletIndex: number) => void
+}
+
+function SortableBulletRow({
+  id,
+  bullet,
+  bulletIndex,
+  companyIndex,
+  onBulletChange,
+  onRemove,
+}: SortableBulletRowProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 2 : undefined,
+  }
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`flex items-center gap-2 ${isDragging ? 'z-[2]' : ''}`}
+    >
+      <div
+        className={`flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/10 bg-slate-950/40 px-2 py-1.5 ${
+          isDragging ? 'border-indigo-400/50 shadow-md ring-1 ring-indigo-400/20' : ''
+        }`}
+      >
+        <button
+          type="button"
+          className="flex shrink-0 items-center justify-center cursor-grab touch-manipulation rounded-md border border-white/10 bg-slate-900/50 p-1 text-slate-500 transition hover:border-indigo-400/40 hover:text-indigo-200 active:cursor-grabbing"
+          aria-label="Drag to reorder bullet"
+          title="Drag to reorder"
+          {...attributes}
+          {...listeners}
+        >
+          <MdDragIndicator className="h-4 w-4" />
+        </button>
+        <span className="text-base leading-none text-indigo-200">•</span>
+        <input
+          value={bullet}
+          onChange={(event) => onBulletChange(companyIndex, bulletIndex, event.target.value)}
+          placeholder="Result + metric (one line)"
+          className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+        />
+      </div>
+      <button
+        type="button"
+        onClick={() => onRemove(companyIndex, bulletIndex)}
+        className="flex shrink-0 items-center justify-center rounded-lg border border-white/10 p-1.5 text-slate-400 transition hover:text-rose-300"
+        title="Remove bullet"
+      >
+        <FiTrash2 />
+      </button>
+    </div>
+  )
+}
+
 export default function ResumeBuilder() {
   const { profile, companies, educations } = useAuth()
   const baseDraft = useMemo(
@@ -230,7 +446,7 @@ export default function ResumeBuilder() {
   const [isSaving, setIsSaving] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
   const [hasGenerated, setHasGenerated] = useState(false)
-  const [skillInput, setSkillInput] = useState('')
+  // skillInput removed: technical skills now uses bullet-style “+ Add skill line”
   const [downloadHandle, setDownloadHandle] = useState<FileSystemDirectoryHandle | null>(null)
   const [downloadHandleName, setDownloadHandleName] = useState<string | null>(null)
   const [resumeJobType, setResumeJobType] = useState<ResumeJobTypeId>('default')
@@ -240,6 +456,74 @@ export default function ResumeBuilder() {
   const resumeTheme = useMemo(() => getResumeTheme(resumeStyleId), [resumeStyleId])
   const [resumeHeaderLayoutId, setResumeHeaderLayoutId] = useState<ResumeHeaderLayoutId>(
     DEFAULT_RESUME_HEADER_LAYOUT_ID,
+  )
+
+  const resumeSkillLines = useMemo(
+    () => getResumeTechnicalSkillDisplayLines(draft),
+    [draft.skills, draft.skillDisplayLines],
+  )
+  const usesGroupedSkillLines = Boolean(draft.skillDisplayLines?.length)
+  const showResumeSkillsReadOnly =
+    !usesGroupedSkillLines &&
+    resumeSkillLines.length > 0 &&
+    resumeSkillLines.some((line) => line.includes(':'))
+
+  const [skillSortIds, setSkillSortIds] = useState<string[]>([])
+  const [bulletSortIdsByCompany, setBulletSortIdsByCompany] = useState<Record<string, string[]>>({})
+
+  const bulletStructureKey = useMemo(
+    () => draft.workHistory.map((w) => `${w.id}:${w.bullets.length}`).join('|'),
+    [draft.workHistory],
+  )
+
+  const newId = () => {
+    try {
+      // Some environments disable randomUUID on non-secure contexts; fallback to Math.random.
+      return crypto.randomUUID()
+    } catch {
+      return `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    }
+  }
+
+  const ensureIdsLength = (prev: string[], targetLen: number) => {
+    if (prev.length === targetLen) return prev
+    if (prev.length > targetLen) return prev.slice(0, targetLen)
+    return prev.concat(Array.from({ length: targetLen - prev.length }, () => newId()))
+  }
+
+  const skillEditorLines = useMemo(
+    () => (draft.skillDisplayLines && draft.skillDisplayLines.length > 0 ? draft.skillDisplayLines : resumeSkillLines),
+    [draft.skillDisplayLines, resumeSkillLines],
+  )
+
+  useEffect(() => {
+    setSkillSortIds((prev) => ensureIdsLength(prev, skillEditorLines.length))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skillEditorLines.length])
+
+  useEffect(() => {
+    setBulletSortIdsByCompany((prev) => {
+      const next: Record<string, string[]> = {}
+      for (const wh of draft.workHistory) {
+        const prevRow = prev[wh.id]
+        if (!prevRow || prevRow.length !== wh.bullets.length) {
+          next[wh.id] = ensureIdsLength(prevRow ?? [], wh.bullets.length)
+        } else {
+          next[wh.id] = prevRow
+        }
+      }
+      return next
+    })
+  }, [bulletStructureKey])
+
+  const skillDnDSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+
+  const bulletDnDSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
   // persist per-user resume style in localStorage
@@ -575,6 +859,10 @@ export default function ResumeBuilder() {
         .replace(/```\s*$/i, '')
         .trim()
       const parsed = JSON.parse(sanitizedContent)
+      if (import.meta.env.DEV) {
+        // Helpful for debugging prompt/response shape locally.
+        console.log('[ResumeBuilder] OpenAI JSON response', parsed)
+      }
 
       // helper to build display lines from categorized objects
       // merges claimed and suggested categories into lines like:
@@ -817,6 +1105,17 @@ export default function ResumeBuilder() {
     const resolvedCompanyName = companyName.trim()
     const resolvedJobTitle = jobTitle.trim()
     const fileNames = buildFileNames(profile, resolvedCompanyName, resolvedJobTitle)
+    const resumeSnapshot = {
+      summary: draft.summary,
+      skills: draft.skills,
+      ...(draft.skillDisplayLines && draft.skillDisplayLines.length > 0
+        ? { skillDisplayLines: draft.skillDisplayLines }
+        : {}),
+      workHistory: draft.workHistory,
+      education: draft.education,
+      coverLetter: draft.coverLetter,
+    }
+
     const { error: insertError } = await insertAppliedJob(supabase, {
       profile_id: profile.id,
       folder_name: fileNames.folderName,
@@ -825,6 +1124,7 @@ export default function ResumeBuilder() {
       job_title: resolvedJobTitle || null,
       job_description: notes.trim(),
       skills: draft.skills,
+      resume_snapshot: resumeSnapshot,
     })
 
     if (insertError) {
@@ -838,13 +1138,42 @@ export default function ResumeBuilder() {
     setIsSaving(false)
   }
 
-  const moveItem = (items: string[], from: number, to: number) => {
-    if (to < 0 || to >= items.length) return items
-    const next = [...items]
-    const [moved] = next.splice(from, 1)
-    next.splice(to, 0, moved)
-    return next
+  const handleSkillLinesDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const lines = draft.skillDisplayLines ?? []
+    const oldIndex = skillSortIds.indexOf(String(active.id))
+    const newIndex = skillSortIds.indexOf(String(over.id))
+    if (oldIndex < 0 || newIndex < 0) return
+    const nextLines = arrayMove(lines, oldIndex, newIndex)
+    setSkillSortIds((prev) => arrayMove(prev, oldIndex, newIndex))
+    updateDraft((prev) => ({
+      ...prev,
+      skillDisplayLines: nextLines,
+      skills: flattenSkillsFromSkillDisplayLines(nextLines),
+    }))
   }
+
+  const handleBulletDragEnd =
+    (companyId: string, workIndex: number) => (event: DragEndEvent) => {
+      const { active, over } = event
+      if (!over || active.id === over.id) return
+      const ids = bulletSortIdsByCompany[companyId]
+      if (!ids?.length) return
+      const oldIndex = ids.indexOf(String(active.id))
+      const newIndex = ids.indexOf(String(over.id))
+      if (oldIndex < 0 || newIndex < 0) return
+      updateDraft((prev) => {
+        const next = [...prev.workHistory]
+        const bullets = arrayMove([...next[workIndex].bullets], oldIndex, newIndex)
+        next[workIndex] = { ...next[workIndex], bullets }
+        return { ...prev, workHistory: next }
+      })
+      setBulletSortIdsByCompany((prev) => ({
+        ...prev,
+        [companyId]: arrayMove([...(prev[companyId] ?? [])], oldIndex, newIndex),
+      }))
+    }
 
   const handleDownloadResume = async () => {
     // Require user to choose a download folder explicitly
@@ -858,42 +1187,8 @@ export default function ResumeBuilder() {
     const contactLine = [profile?.phone_number, profile?.email, profile?.linkedin_url]
       .filter((value): value is string => Boolean(value && value.trim()))
       .join(' | ')
-    // Prepare skills for display in DOCX.
-    // If skills are provided in "Category: item" form, group them by category
-    // and render as "Category: item1, item2". Keep uncategorized skills as-is.
-    let displaySkills: string[]
-    let flatKeywords: string[]
-    if (Array.isArray(draft.skillDisplayLines) && draft.skillDisplayLines.length > 0) {
-      // model returned categorized display lines
-      displaySkills = draft.skillDisplayLines
-      // build flat keywords from those lines (category: item1, item2 -> items)
-      flatKeywords = draft.skillDisplayLines
-        .map((line) => line.split(':').slice(1).join(':'))
-        .map((s) => s.split(',').map((p) => p.trim()).filter(Boolean))
-        .flat()
-    } else {
-      const rawSkills = draft.skills.map((s) => s.trim()).filter(Boolean)
-      const categoryMap: Record<string, string[]> = {}
-      const uncategorized: string[] = []
-      for (const s of rawSkills) {
-        const parts = s.split(':').map((p) => p.trim()).filter(Boolean)
-        if (parts.length >= 2) {
-          const category = parts[0]
-          const item = parts.slice(1).join(':')
-          categoryMap[category] = categoryMap[category] ?? []
-          if (!categoryMap[category].includes(item)) categoryMap[category].push(item)
-        } else {
-          if (!uncategorized.includes(s)) uncategorized.push(s)
-        }
-      }
-      displaySkills = [
-        ...Object.keys(categoryMap).map((cat) => `${cat}: ${categoryMap[cat].join(', ')}`),
-        ...uncategorized,
-      ]
-
-      // Keywords used for highlighting should include both raw skills and grouped items
-      flatKeywords = Array.from(new Set(rawSkills.concat(...Object.values(categoryMap))))
-    }
+    const displaySkills = getResumeTechnicalSkillDisplayLines(draft)
+    const flatKeywords = getResumeSkillFlatKeywords(draft, displaySkills)
 
     // Expand keyword list to maximize highlighting in bullets:
     // - include flatKeywords (from skills and grouped items)
@@ -1571,67 +1866,89 @@ export default function ResumeBuilder() {
 
         <section className="ui-card lg:col-span-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-white">Core skills</h2>
+            <h2 className="text-base font-semibold text-white">Technical skills</h2>
           </div>
-          <p className="mt-1 text-xs text-slate-400">Press Enter or Add to include a skill.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {draft.skills.map((skill, index) => (
-              <div
-                key={`${skill}-${index}`}
-                className="flex items-center gap-2 rounded-full border border-white/10 bg-slate-900/60 px-3 py-1.5 text-xs text-slate-100"
+          <p className="mt-1 text-xs text-slate-400">
+            {usesGroupedSkillLines
+              ? 'Grouped lines match your exported resume. Edit below; regenerate replaces them.'
+              : 'Add skill lines exactly as they should appear on the resume (drag the grip to reorder).'}
+          </p>
+
+          {showResumeSkillsReadOnly && (
+            <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950/35 p-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                On your resume (grouped)
+              </p>
+              <ul className="mt-3 list-none space-y-2.5 pl-0">
+                {resumeSkillLines.map((line, idx) => (
+                  <li key={`preview-${idx}`} className="flex gap-2.5 text-sm">
+                    <span className="select-none text-indigo-300/90" aria-hidden>
+                      •
+                    </span>
+                    <SkillResumeLineReadOnly line={line} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="mt-4 space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Same layout as DOCX / PDF — drag the grip handle to reorder
+            </p>
+            {skillSortIds.length === skillEditorLines.length ? (
+              <DndContext
+                sensors={skillDnDSensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleSkillLinesDragEnd}
               >
-                <span className="font-semibold">{skill}</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateDraft((prev) => ({
-                      ...prev,
-                      skills: prev.skills.filter((_, idx) => idx !== index),
-                    }))
-                  }
-                  className="text-slate-400 transition hover:text-rose-300"
-                >
-                  <FiTrash2 />
-                </button>
-              </div>
-            ))}
-            {draft.skills.length === 0 && (
-              <span className="text-xs text-slate-400">No skills added yet.</span>
+                <SortableContext items={skillSortIds} strategy={verticalListSortingStrategy}>
+                  <ul className="space-y-2">
+                    {skillEditorLines.map((line, index) => (
+                      <SortableSkillLineRow
+                        key={skillSortIds[index]}
+                        id={skillSortIds[index]}
+                        line={line}
+                        index={index}
+                        onLineChange={(i, value) => {
+                          const base = [...skillEditorLines]
+                          base[i] = value
+                          const flat = flattenSkillsFromSkillDisplayLines(base)
+                          updateDraft((prev) => ({ ...prev, skillDisplayLines: base, skills: flat }))
+                        }}
+                        onRemove={(i) => {
+                          setSkillSortIds((prev) => prev.filter((_, j) => j !== i))
+                          const next = skillEditorLines.filter((_, j) => j !== i)
+                          const flat = flattenSkillsFromSkillDisplayLines(next)
+                          updateDraft((prev) => ({
+                            ...prev,
+                            skillDisplayLines: next.length > 0 ? next : undefined,
+                            skills: flat,
+                          }))
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </SortableContext>
+              </DndContext>
+            ) : (
+              <p className="text-xs text-slate-500">Syncing skill rows…</p>
             )}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <input
-              value={skillInput}
-              onChange={(event) => setSkillInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  const nextSkill = skillInput.trim()
-                  if (!nextSkill) return
-                  updateDraft((prev) => ({
-                    ...prev,
-                    skills: [...prev.skills, nextSkill],
-                  }))
-                  setSkillInput('')
-                }
-              }}
-              placeholder="Skill name — Enter to add"
-              className="min-w-[200px] flex-1 rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-            />
+
             <button
               type="button"
               onClick={() => {
-                const nextSkill = skillInput.trim()
-                if (!nextSkill) return
+                setSkillSortIds((prev) => [...prev, newId()])
+                const nextLines = [...skillEditorLines, '']
                 updateDraft((prev) => ({
                   ...prev,
-                  skills: [...prev.skills, nextSkill],
+                  skillDisplayLines: nextLines,
+                  skills: flattenSkillsFromSkillDisplayLines(nextLines),
                 }))
-                setSkillInput('')
               }}
-              className="inline-flex items-center gap-1 rounded-full border border-white/10 px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:border-indigo-400 hover:text-white"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-200 transition hover:text-white"
             >
-              <FiPlus /> Add skill
+              <FiPlus /> Add skill line
             </button>
           </div>
         </section>
@@ -1657,74 +1974,57 @@ export default function ResumeBuilder() {
                   )}
                 </div>
                 <div className="mt-3 space-y-2">
-                  {item.bullets.map((bullet, bulletIndex) => (
-                    <div
-                      key={`${item.id}-${bulletIndex}`}
-                      className="flex items-center gap-2 rounded-xl border border-white/10 bg-slate-950/40 px-2 py-1.5"
+                  <p className="text-[11px] text-slate-500">Drag the grip handle to reorder bullets.</p>
+                  {bulletSortIdsByCompany[item.id]?.length === item.bullets.length ? (
+                    <DndContext
+                      sensors={bulletDnDSensors}
+                      collisionDetection={closestCenter}
+                      onDragEnd={handleBulletDragEnd(item.id, index)}
                     >
-                      <span className="text-base leading-none text-indigo-200">•</span>
-                      <input
-                        value={bullet}
-                        onChange={(event) =>
-                          updateDraft((prev) => {
-                            const next = [...prev.workHistory]
-                            const bullets = [...next[index].bullets]
-                            bullets[bulletIndex] = event.target.value
-                            next[index] = { ...next[index], bullets }
-                            return { ...prev, workHistory: next }
-                          })
-                        }
-                        placeholder="Result + metric (one line)"
-                        className="flex-1 bg-transparent px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
-                      />
-                      <div className="flex items-center gap-1 text-slate-400">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateDraft((prev) => {
-                              const next = [...prev.workHistory]
-                              const bullets = moveItem(next[index].bullets, bulletIndex, bulletIndex - 1)
-                              next[index] = { ...next[index], bullets }
-                              return { ...prev, workHistory: next }
-                            })
-                          }
-                          className="transition hover:text-white"
-                        >
-                          <FiChevronUp />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateDraft((prev) => {
-                              const next = [...prev.workHistory]
-                              const bullets = moveItem(next[index].bullets, bulletIndex, bulletIndex + 1)
-                              next[index] = { ...next[index], bullets }
-                              return { ...prev, workHistory: next }
-                            })
-                          }
-                          className="transition hover:text-white"
-                        >
-                          <FiChevronDown />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateDraft((prev) => {
-                              const next = [...prev.workHistory]
-                              next[index] = {
-                                ...next[index],
-                                bullets: next[index].bullets.filter((_, idx) => idx !== bulletIndex),
+                      <SortableContext
+                        items={bulletSortIdsByCompany[item.id] ?? []}
+                        strategy={verticalListSortingStrategy}
+                      >
+                        <div className="space-y-2">
+                          {item.bullets.map((bullet, bulletIndex) => {
+                            const bulletIds = bulletSortIdsByCompany[item.id]
+                            const sortableId = bulletIds?.[bulletIndex]
+                            if (!sortableId) return null
+                            return (
+                            <SortableBulletRow
+                              key={sortableId}
+                              id={sortableId}
+                              bullet={bullet}
+                              bulletIndex={bulletIndex}
+                              companyIndex={index}
+                              onBulletChange={(companyIdx, bIdx, value) =>
+                                updateDraft((prev) => {
+                                  const next = [...prev.workHistory]
+                                  const bullets = [...next[companyIdx].bullets]
+                                  bullets[bIdx] = value
+                                  next[companyIdx] = { ...next[companyIdx], bullets }
+                                  return { ...prev, workHistory: next }
+                                })
                               }
-                              return { ...prev, workHistory: next }
-                            })
-                          }
-                          className="transition hover:text-rose-300"
-                        >
-                          <FiTrash2 />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                              onRemove={(companyIdx, bIdx) =>
+                                updateDraft((prev) => {
+                                  const next = [...prev.workHistory]
+                                  next[companyIdx] = {
+                                    ...next[companyIdx],
+                                    bullets: next[companyIdx].bullets.filter((_, idx) => idx !== bIdx),
+                                  }
+                                  return { ...prev, workHistory: next }
+                                })
+                              }
+                            />
+                            )
+                          })}
+                        </div>
+                      </SortableContext>
+                    </DndContext>
+                  ) : (
+                    <p className="text-xs text-slate-500">Syncing bullets…</p>
+                  )}
                   <button
                     type="button"
                     onClick={() =>

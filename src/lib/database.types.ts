@@ -135,6 +135,7 @@ export interface Database {
           job_title: string | null
           job_description: string
           skills: string[]
+          resume_snapshot: Json | null
           created_at: string
         }
         Insert: {
@@ -146,6 +147,7 @@ export interface Database {
           job_title?: string | null
           job_description: string
           skills?: string[]
+          resume_snapshot?: Json | null
         }
         Update: {
           id?: string
@@ -156,6 +158,7 @@ export interface Database {
           job_title?: string | null
           job_description?: string
           skills?: string[]
+          resume_snapshot?: Json | null
           created_at?: string
         }
         Relationships: []
