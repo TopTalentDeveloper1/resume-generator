@@ -7,6 +7,7 @@ import { useAuth } from '../hooks/useAuth'
 import type { AppliedJob, ApplicationStatus } from '../types'
 import { CustomSelect } from '@/shared/ui/CustomSelect'
 import LoadingSpinner from '@/shared/ui/LoadingSpinner'
+import { Skeleton, SkeletonLine, SkeletonText } from '@/shared/ui/Skeleton'
 import {
   APPLICATION_STATUS_OPTIONS,
   applicationStatusDescription,
@@ -149,9 +150,47 @@ export default function AppliedJobDetail() {
 
       <div className="ui-card">
         {loading ? (
-          <div className="flex items-center gap-2 text-xs text-app-fg-muted">
-            <LoadingSpinner label="Loading application" />
-            Loading application…
+          <div className="min-w-0 space-y-6">
+            <div className="flex flex-col gap-3 border-b border-app-border-subtle pb-6 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+              <div className="min-w-0 space-y-2">
+                <SkeletonLine className="w-64" />
+                <SkeletonText className="w-32" />
+              </div>
+              {profile?.role === 'admin' && <Skeleton className="h-8 w-44" rounded="full" />}
+            </div>
+            <div className="rounded-2xl border border-app-border-subtle bg-app-elevated/50 p-4 sm:p-5">
+              <SkeletonText className="w-36" />
+              <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <Skeleton className="h-10 w-full sm:w-72" rounded="2xl" />
+                <Skeleton className="h-10 w-32" rounded="full" />
+              </div>
+              <div className="mt-3 space-y-2">
+                <SkeletonText className="w-full" />
+                <SkeletonText className="w-5/6" />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <SkeletonText className="w-32" />
+              <SkeletonLine className="w-full" />
+              <SkeletonText className="w-56" />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {Array.from({ length: 10 }).map((_, idx) => (
+                <Skeleton key={`chip-${idx}`} className="h-6 w-20" rounded="full" />
+              ))}
+            </div>
+            <div className="rounded-2xl border border-app-border-subtle bg-app-elevated/50 p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <SkeletonLine className="w-40" />
+                <Skeleton className="h-8 w-24" rounded="full" />
+              </div>
+              <div className="mt-3 space-y-2">
+                <SkeletonText className="w-full" />
+                <SkeletonText className="w-11/12" />
+                <SkeletonText className="w-10/12" />
+                <SkeletonText className="w-9/12" />
+              </div>
+            </div>
           </div>
         ) : error ? (
           <p className="text-sm text-app-fg-muted">Unable to load application.</p>

@@ -5,6 +5,7 @@ import * as db from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
 import type { Profile } from '../types'
 import LoadingSpinner from '@/shared/ui/LoadingSpinner'
+import { Skeleton, SkeletonLine, SkeletonText } from '@/shared/ui/Skeleton'
 import toast from 'react-hot-toast'
 
 type AdminConfirmModalState =
@@ -297,9 +298,53 @@ export default function Admin() {
       </div>
       <div className="ui-card">
         {loading ? (
-          <div className="flex items-center gap-2 text-xs text-app-fg-muted">
-            <LoadingSpinner label="Loading users" />
-            Loading users...
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-2">
+                <SkeletonText className="w-28" />
+                <SkeletonLine className="w-64" />
+              </div>
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-8 w-24" rounded="full" />
+                <Skeleton className="h-8 w-44" rounded="full" />
+              </div>
+            </div>
+            <div className="ui-table-wrap app-scrollbar p-1 sm:p-2">
+              <table className="ui-table">
+                <thead className="ui-table-head">
+                  <tr>
+                    <th className="px-3 py-2"><Skeleton className="h-4 w-4" rounded="sm" /></th>
+                    <th className="px-3 py-2">Name</th>
+                    <th className="px-3 py-2">Email</th>
+                    <th className="px-3 py-2">Role</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: 8 }).map((_, idx) => (
+                    <tr key={`skeleton-${idx}`} className="ui-table-row">
+                      <td className="px-3 py-3"><Skeleton className="h-4 w-4" rounded="sm" /></td>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-2">
+                          <Skeleton className="h-4 w-4" rounded="full" />
+                          <SkeletonLine className="w-36" />
+                        </div>
+                      </td>
+                      <td className="px-3 py-3"><SkeletonLine className="w-52" /></td>
+                      <td className="px-3 py-3"><Skeleton className="h-6 w-16" rounded="full" /></td>
+                      <td className="px-3 py-3"><Skeleton className="h-6 w-20" rounded="full" /></td>
+                      <td className="px-3 py-3">
+                        <div className="flex justify-end gap-2">
+                          <Skeleton className="h-7 w-24" rounded="full" />
+                          <Skeleton className="h-7 w-20" rounded="full" />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
           <div className="space-y-4">

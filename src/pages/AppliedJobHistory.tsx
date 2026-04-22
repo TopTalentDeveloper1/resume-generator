@@ -11,7 +11,7 @@ import {
   applicationStatusPillClass,
 } from '../lib/applicationStatus'
 import { CustomSelect } from '@/shared/ui/CustomSelect'
-import LoadingSpinner from '@/shared/ui/LoadingSpinner'
+import { Skeleton, SkeletonLine, SkeletonText } from '@/shared/ui/Skeleton'
 import toast from 'react-hot-toast'
 
 type AppliedJobRow = AppliedJob & {
@@ -198,9 +198,61 @@ export default function AppliedJobHistory() {
 
       <div className="ui-card relative isolate z-0" role="region" aria-label="Application results">
         {loading ? (
-          <div className="flex items-center gap-2 text-xs text-app-fg-muted">
-            <LoadingSpinner label="Loading applications" />
-            Loading applications…
+          <div className="space-y-5">
+            <div className="ui-table-wrap app-scrollbar p-1 sm:p-2">
+              <table className="ui-table">
+                <thead className="ui-table-head">
+                  <tr>
+                    <th className="px-3 py-2.5 sm:px-4">Saved as</th>
+                    <th className="px-3 py-2.5 sm:px-4">Company</th>
+                    <th className="px-3 py-2.5 sm:px-4">Status</th>
+                    {profile?.role === 'admin' && <th className="px-3 py-2.5 sm:px-4">User</th>}
+                    <th className="px-3 py-2.5 text-right sm:px-4">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: pageSize }).map((_, idx) => (
+                    <tr key={`skeleton-${idx}`} className="ui-table-row">
+                      <td className="px-3 py-3.5 sm:px-4">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Skeleton className="h-4 w-4" rounded="full" />
+                          <SkeletonLine className="w-44" />
+                        </div>
+                      </td>
+                      <td className="px-3 py-3.5 sm:px-4">
+                        <SkeletonLine className="w-36" />
+                        <div className="mt-2">
+                          <SkeletonText className="w-28" />
+                        </div>
+                      </td>
+                      <td className="px-3 py-3.5 sm:px-4">
+                        <Skeleton className="h-6 w-20" rounded="full" />
+                      </td>
+                      {profile?.role === 'admin' && (
+                        <td className="px-3 py-3.5 sm:px-4">
+                          <Skeleton className="h-7 w-28" rounded="full" />
+                        </td>
+                      )}
+                      <td className="px-3 py-3.5 text-right sm:px-4">
+                        <Skeleton className="ml-auto h-8 w-24" rounded="full" />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-col gap-3 border-t border-app-border-subtle pt-4 text-xs text-app-fg-muted sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <SkeletonText className="w-20" />
+                <Skeleton className="h-8 w-24" rounded="xl" />
+                <SkeletonText className="w-40" />
+              </div>
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-8 w-20" rounded="full" />
+                <SkeletonText className="w-24" />
+                <Skeleton className="h-8 w-20" rounded="full" />
+              </div>
+            </div>
           </div>
         ) : (
           <div className="space-y-4">
