@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiCalendar, FiExternalLink, FiFileText, FiFilter, FiSearch, FiUser } from 'react-icons/fi'
+import { FiCalendar, FiExternalLink, FiFileText, FiFilter, FiSearch, FiTrash2, FiUser } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
-import { fetchAppliedJobsPage } from '../lib/supabase/repositories'
+import { deleteAppliedJob, fetchAppliedJobsPage } from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
 import type { AppliedJob } from '../types'
 import {
@@ -44,6 +44,8 @@ export default function AppliedJobHistory() {
   const [createdFrom, setCreatedFrom] = useState('')
   const [createdTo, setCreatedTo] = useState('')
   const [loading, setLoading] = useState(false)
+  const [deleteBusyId, setDeleteBusyId] = useState<string | null>(null)
+  const [deleteConfirmEntry, setDeleteConfirmEntry] = useState<AppliedJobRow | null>(null)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [totalCount, setTotalCount] = useState(0)
@@ -120,8 +122,89 @@ export default function AppliedJobHistory() {
     setPage(1)
   }
 
+  const handleDeleteEntry = async (entry: AppliedJobRow) => {
+    if (!entry?.id) return
+    if (!profile?.id && profile?.role !== 'admin') {
+      toast.error('You must be signed in to delete an entry.')
+      return
+    }
+
+    setDeleteBusyId(entry.id)
+    const { error: deleteError } = await deleteAppliedJob(supabase, entry.id, {
+      profileId: profile?.id,
+      isAdmin: profile?.role === 'admin',
+    })
+    if (deleteError) {
+      toast.error(deleteError.message)
+      setDeleteBusyId(null)
+      return
+    }
+    toast.success('Deleted.')
+    await fetchEntries()
+    setDeleteBusyId(null)
+  }
+
   return (
     <div className="ui-page">
+      {deleteConfirmEntry && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Delete application?"
+        >
+          <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-slate-950/95 p-5 shadow-[0_28px_80px_-48px_rgba(0,0,0,0.95)]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Confirm</p>
+                <h2 className="mt-1 text-lg font-semibold text-app-fg">Delete application?</h2>
+                <p className="mt-2 text-sm leading-relaxed text-app-fg-muted">
+                  This will permanently remove{' '}
+                  <span className="font-semibold text-app-fg">
+                    {deleteConfirmEntry.folder_name?.trim() ||
+                      deleteConfirmEntry.job_title?.trim() ||
+                      'this application'}
+                  </span>
+                  . This cannot be undone.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmEntry(null)}
+                disabled={deleteBusyId === deleteConfirmEntry.id}
+                className="rounded-full border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmEntry(null)}
+                disabled={deleteBusyId === deleteConfirmEntry.id}
+                className="rounded-full border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = deleteConfirmEntry
+                  setDeleteConfirmEntry(null)
+                  await handleDeleteEntry(target)
+                }}
+                disabled={deleteBusyId === deleteConfirmEntry.id}
+                className="rounded-full bg-rose-500/80 px-4 py-2 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <FiTrash2 /> Delete
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <header className="mb-6 sm:mb-8">
         <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Applied job history</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg sm:text-3xl">Applications tracker</h1>
@@ -325,12 +408,24 @@ export default function AppliedJobHistory() {
                               </td>
                             )}
                             <td className="px-3 py-3.5 text-right sm:px-4">
-                              <Link
-                                to={`/applied-history/${entry.id}`}
-                                className="ui-btn-ghost border-app-border-subtle py-1.5"
-                              >
-                                Details <FiExternalLink className="shrink-0" />
-                              </Link>
+                              <div className="flex flex-wrap justify-end gap-2">
+                                <Link
+                                  to={`/applied-history/${entry.id}`}
+                                  className="ui-btn-ghost border-app-border-subtle py-1.5"
+                                >
+                                  Details <FiExternalLink className="shrink-0" />
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteConfirmEntry(entry)}
+                                  disabled={deleteBusyId === entry.id}
+                                  className="rounded-full border border-rose-400/40 px-3 py-1.5 text-xs font-semibold text-rose-200 transition hover:border-rose-300 disabled:pointer-events-none disabled:opacity-40"
+                                >
+                                  <span className="inline-flex items-center gap-2">
+                                    <FiTrash2 /> Delete
+                                  </span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         )

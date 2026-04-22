@@ -281,6 +281,20 @@ export async function updateAppliedJob(
   return query.select(appliedJobsWithProfileSelect).single()
 }
 
+export async function deleteAppliedJob(
+  client: Supabase,
+  id: string,
+  opts: { profileId: string | undefined; isAdmin: boolean },
+) {
+  let query = client.from('applied_jobs').delete().eq('id', id)
+
+  if (!opts.isAdmin) {
+    query = query.eq('profile_id', opts.profileId ?? '')
+  }
+
+  return query
+}
+
 export function mapCompaniesToApp(rows: Database['public']['Tables']['companies']['Row'][] | null): Company[] {
   return (rows ?? []).map((r) => ({
     id: r.id,

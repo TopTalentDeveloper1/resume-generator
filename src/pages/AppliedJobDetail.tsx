@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { FiBriefcase, FiCheck, FiCopy, FiFileText, FiSave, FiUser, FiX } from 'react-icons/fi'
+import { FiBriefcase, FiCheck, FiCopy, FiDownload, FiFileText, FiSave, FiUser, FiX } from 'react-icons/fi'
 import { supabase } from '../lib/supabaseClient'
 import { fetchAppliedJobDetail, updateAppliedJob } from '../lib/supabase/repositories'
 import { useAuth } from '../hooks/useAuth'
@@ -8,6 +8,9 @@ import type { AppliedJob, ApplicationStatus } from '../types'
 import { CustomSelect } from '@/shared/ui/CustomSelect'
 import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import { Skeleton, SkeletonLine, SkeletonText } from '@/shared/ui/Skeleton'
+import { buildResumePdfBlob } from '../lib/resumePdf'
+import { getResumeTheme } from '../lib/resumeStyles'
+import { getResumeHeaderLayout } from '../lib/resumeLayouts'
 import {
   APPLICATION_STATUS_OPTIONS,
   applicationStatusDescription,
@@ -34,12 +37,46 @@ const formatDate = (value?: string | null) => {
   })
 }
 
+const monthToLabel = (value?: string) => {
+  if (!value) return ''
+  if (value === 'Present') return 'Present'
+  const [year, month] = value.split('-')
+  if (!year || !month) return value
+  const date = new Date(Number(year), Number(month) - 1)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('en-US', { month: 'short', year: 'numeric' })
+}
+
+const workModeLabel = (value?: 'remote' | 'hybrid' | 'onsite' | null) => {
+  if (!value) return ''
+  switch (value) {
+    case 'remote':
+      return 'Remote'
+    case 'hybrid':
+      return 'Hybrid'
+    case 'onsite':
+      return 'Onsite'
+    default:
+      return ''
+  }
+}
+
+const sanitizeFilePart = (value: string, fallback: string) => {
+  const trimmed = (value ?? '').trim()
+  if (!trimmed) return fallback
+  return trimmed
+    .replace(/[\s]+/g, '_')
+    .replace(/[^\w\-]+/g, '')
+    .slice(0, 80) || fallback
+}
+
 export default function AppliedJobDetail() {
   const { id } = useParams()
   const { profile } = useAuth()
   const [entry, setEntry] = useState<AppliedJobRow | null>(null)
   const [statusDraft, setStatusDraft] = useState<ApplicationStatus>('applied')
   const [savingStatus, setSavingStatus] = useState(false)
+  const [downloadingResume, setDownloadingResume] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
@@ -99,6 +136,108 @@ export default function AppliedJobDetail() {
     }
     setLoading(false)
   }, [id, profile?.id, profile?.role])
+
+  const handleDownloadResume = async () => {
+    if (!entry) return
+    const snapshot = entry.resume_snapshot
+    if (!snapshot) {
+      toast.error('No saved resume snapshot found for this application.')
+      return
+    }
+    if (!profile?.id && profile?.role !== 'admin') {
+      toast.error('You must be signed in to download a resume.')
+      return
+    }
+
+    setDownloadingResume(true)
+    try {
+      const ownerProfileId = entry.profile_id
+      const storedThemeId = (() => {
+        try {
+          return localStorage.getItem(`resumeStyle:${ownerProfileId}`)
+        } catch {
+          return null
+        }
+      })()
+      const theme = getResumeTheme(storedThemeId)
+      const headerLayoutId = (() => {
+        try {
+          return getResumeHeaderLayout(localStorage.getItem(`resumeHeaderLayout:${ownerProfileId}`))
+        } catch {
+          return getResumeHeaderLayout(null)
+        }
+      })()
+
+      const isOwner = Boolean(profile?.id && ownerProfileId === profile.id)
+      const fullName = isOwner
+        ? [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim()
+        : [entry.profiles?.first_name, entry.profiles?.last_name].filter(Boolean).join(' ').trim() ||
+          entry.profiles?.email ||
+          'Candidate'
+
+      const titleLine = isOwner ? profile?.role_title ?? '' : ''
+      const locationLine = isOwner ? profile?.location ?? '' : ''
+      const contactLine = isOwner
+        ? [profile?.phone_number, profile?.email, profile?.linkedin_url].filter(Boolean).join(' | ')
+        : [entry.profiles?.email].filter(Boolean).join(' | ')
+
+      const displaySkills =
+        (snapshot.skillDisplayLines && snapshot.skillDisplayLines.length > 0
+          ? snapshot.skillDisplayLines
+          : snapshot.skills ?? []
+        ).filter((s) => Boolean((s ?? '').trim()))
+
+      const pdfWork = (snapshot.workHistory ?? []).map((item) => ({
+        title: item.title || 'Role',
+        dateRange: `${monthToLabel(item.start)} - ${monthToLabel(item.end)}`,
+        company: item.company || 'Company',
+        companyMeta: [item.location, workModeLabel(item.workMode)].filter(Boolean).join(' | '),
+        bullets: (item.bullets ?? []).filter((b) => Boolean((b ?? '').trim())),
+      }))
+
+      const pdfEdu = (snapshot.education ?? []).map((edu) => ({
+        headline: `${edu.degree} ${edu.field ? `in ${edu.field}` : ''}`.trim(),
+        meta: [
+          [edu.school, edu.location].filter(Boolean).join(' | '),
+          `${monthToLabel(edu.start)} - ${monthToLabel(edu.end)}`,
+        ]
+          .filter(Boolean)
+          .join(' | '),
+      }))
+
+      const pdfBlob = buildResumePdfBlob({
+        fullName: fullName || 'Candidate',
+        titleLine,
+        locationLine,
+        contactLine,
+        summary: snapshot.summary ?? '',
+        displaySkills,
+        workHistory: pdfWork,
+        education: pdfEdu,
+        theme: theme.pdf,
+        headerLayout: headerLayoutId,
+      })
+
+      const companySlug = sanitizeFilePart(entry.company_name ?? '', 'company')
+      const roleSlug = sanitizeFilePart(entry.job_title ?? '', 'role')
+      const fileName = `resume_${roleSlug}_${companySlug}.pdf`
+
+      const url = URL.createObjectURL(pdfBlob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = fileName
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      toast.success('Resume downloaded.')
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to download resume.'
+      toast.error(msg)
+    } finally {
+      setDownloadingResume(false)
+    }
+  }
 
   const handleSaveStatus = async () => {
     if (!id || !entry) return
@@ -264,19 +403,61 @@ export default function AppliedJobDetail() {
               )}
             </div>
 
-            <div className="flex flex-col gap-2 text-sm text-app-fg-muted">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <FiFileText className="inline shrink-0 text-app-accent" />
-                <span className="font-semibold text-app-fg">Saved as:</span>
-                <span className="break-all text-app-fg">{entry.folder_name}</span>
+            <section
+              className="rounded-2xl border border-app-border-subtle bg-app-elevated/50 p-4 sm:p-5"
+              aria-label="Resume"
+            >
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-app-fg">Resume</p>
+                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-app-fg-muted">
+                    <FiFileText className="inline shrink-0 text-app-accent" />
+                    <span className="font-semibold text-app-fg">Saved as:</span>
+                    <span className="break-all text-app-fg">{entry.folder_name}</span>
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-app-fg-muted">
+                    Files:{' '}
+                    <span className="font-medium text-app-fg">resume.docx</span>,{' '}
+                    <span className="font-medium text-app-fg">resume.pdf</span>,{' '}
+                    <span className="font-medium text-app-fg">coverletter.txt</span>
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadResume()}
+                    disabled={downloadingResume || !entry.resume_snapshot}
+                    className="ui-btn-primary border-0"
+                    title={
+                      entry.resume_snapshot
+                        ? 'Recreate and download the resume as PDF'
+                        : 'This entry was saved without a resume snapshot'
+                    }
+                  >
+                    {downloadingResume ? (
+                      <>
+                        <LoadingSpinner label="Downloading" className="h-3 w-3 border-white/35 border-t-white" />
+                        Downloading…
+                      </>
+                    ) : (
+                      <>
+                        <FiDownload /> Download resume (PDF)
+                      </>
+                    )}
+                  </button>
+                  {!entry.resume_snapshot ? (
+                    <p className="max-w-xs text-[11px] leading-relaxed text-amber-200/80">
+                      This application doesn’t have a saved resume snapshot, so it can’t be reproduced here.
+                    </p>
+                  ) : (
+                    <p className="max-w-xs text-[11px] leading-relaxed text-app-fg-muted">
+                      Recreates the resume using your current resume style settings.
+                    </p>
+                  )}
+                </div>
               </div>
-              <p className="text-[11px] leading-relaxed">
-                Contains:{' '}
-                <span className="font-medium text-app-fg">resume.docx</span>,{' '}
-                <span className="font-medium text-app-fg">resume.pdf</span>,{' '}
-                <span className="font-medium text-app-fg">coverletter.txt</span>
-              </p>
-            </div>
+            </section>
 
             {entry.skills && entry.skills.length > 0 && (
               <div className="flex flex-wrap gap-2">
