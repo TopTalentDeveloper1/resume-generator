@@ -13,6 +13,7 @@ import Home from './pages/Home'
 import PendingApproval from './pages/PendingApproval'
 import Profile from './pages/Profile'
 import ResumeBuilder from './pages/ResumeBuilder'
+import ResumeStylePreview from './pages/ResumeStylePreview'
 import SignIn from './pages/SignIn'
 import SignUp from './pages/SignUp'
 
@@ -66,6 +67,15 @@ function App() {
             </RequireApproved>
           }
         />
+        <Route
+          path="/resume-style"
+          element={
+            <RequireApproved>
+              <ResumeStylePreview />
+            </RequireApproved>
+          }
+        />
+        <Route path="/resume-preview" element={<Navigate to="/resume-style" replace />} />
         <Route
           path="/profile"
           element={

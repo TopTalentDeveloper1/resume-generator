@@ -67,16 +67,119 @@ export function buildResumePdfBlob(input: ResumePdfInput): Blob {
     accent: input.theme?.accent ?? ([31, 78, 121] as [number, number, number]),
   }
 
+  const hFont = 11
+  const bodyFont = 10.5
+  const bodyFontTight = 10
+  const dividerPadAfter = 18
+  const sectionPadAfter = 10
+
   const addSectionDivider = (label: string) => {
     y = ensureY(doc, y, 36, M, foot)
     doc.setFont(theme.font, 'bold')
-    doc.setFontSize(11)
+    doc.setFontSize(hFont)
     doc.setTextColor(...theme.headingText)
     doc.text(label, M, y)
     y += 8
     doc.setDrawColor(...theme.divider)
     doc.line(M, y, w - M, y)
-    y += 18
+    y += dividerPadAfter
+  }
+
+  const renderSummary = (x: number, maxW: number) => {
+    addSectionDivider('SUMMARY')
+    doc.setFont(theme.font, 'normal')
+    doc.setFontSize(bodyFont)
+    doc.setTextColor(...theme.text)
+    if (input.summary.trim()) {
+      const summaryLines = doc.splitTextToSize(input.summary.trim(), maxW)
+      for (const line of summaryLines) {
+        y = ensureY(doc, y, lh(bodyFont), M, foot)
+        doc.text(line, x, y)
+        y += lh(bodyFont)
+      }
+    }
+    y += sectionPadAfter
+  }
+
+  const renderSkills = (x: number, maxW: number) => {
+    addSectionDivider('TECHNICAL SKILLS')
+    doc.setFontSize(bodyFontTight)
+    doc.setTextColor(...theme.text)
+    for (const skillLine of input.displaySkills) {
+      const lines = doc.splitTextToSize(`• ${skillLine}`, maxW - 12)
+      for (let i = 0; i < lines.length; i++) {
+        y = ensureY(doc, y, lh(bodyFontTight), M, foot)
+        doc.text(lines[i] ?? '', x + (i === 0 ? 0 : 12), y)
+        y += lh(bodyFontTight)
+      }
+    }
+    y += 12
+  }
+
+  const renderExperience = (x: number, maxW: number) => {
+    addSectionDivider('EXPERIENCE')
+    for (const job of input.workHistory) {
+      y = ensureY(doc, y, lh(11) * 3, M, foot)
+      doc.setFont(theme.font, 'bold')
+      doc.setFontSize(bodyFont)
+      doc.setTextColor(...theme.text)
+      doc.text(job.title, x, y)
+      doc.setFont(theme.font, 'normal')
+      doc.setFontSize(bodyFontTight)
+      doc.setTextColor(...theme.mutedText)
+      doc.text(job.dateRange, x + maxW, y, { align: 'right' })
+      y += lh(bodyFont)
+
+      doc.setFont(theme.font, 'bold')
+      doc.setFontSize(bodyFont)
+      doc.setTextColor(...theme.accent)
+      doc.text(job.company, x, y)
+      if (job.companyMeta) {
+        doc.setFont(theme.font, 'normal')
+        doc.setFontSize(bodyFontTight)
+        doc.setTextColor(...theme.mutedText)
+        doc.text(job.companyMeta, x + maxW, y, { align: 'right' })
+      }
+      y += lh(bodyFont)
+
+      doc.setTextColor(...theme.text)
+      for (const bullet of job.bullets) {
+        const trimmed = bullet.trim()
+        if (!trimmed) continue
+        const wrapped = doc.splitTextToSize(trimmed, maxW - 18)
+        for (let i = 0; i < wrapped.length; i++) {
+          y = ensureY(doc, y, lh(bodyFontTight), M, foot)
+          doc.setFont(theme.font, 'normal')
+          doc.setFontSize(bodyFontTight)
+          if (i === 0) doc.text('•', x + 6, y)
+          doc.text(wrapped[i] ?? '', x + 16, y)
+          y += lh(bodyFontTight)
+        }
+      }
+      y += 8
+    }
+  }
+
+  const renderEducation = (x: number, maxW: number) => {
+    addSectionDivider('EDUCATION')
+    for (const edu of input.education) {
+      y = ensureY(doc, y, lh(11) * 2, M, foot)
+      doc.setFont(theme.font, 'bold')
+      doc.setFontSize(bodyFont)
+      doc.setTextColor(...theme.text)
+      doc.text(edu.headline, x, y)
+      y += lh(bodyFont)
+      doc.setFont(theme.font, 'normal')
+      doc.setFontSize(bodyFontTight)
+      doc.setTextColor(...theme.mutedText)
+      const metaLines = doc.splitTextToSize(edu.meta, maxW)
+      for (const line of metaLines) {
+        y = ensureY(doc, y, lh(bodyFontTight), M, foot)
+        doc.text(line, x, y)
+        y += lh(bodyFontTight)
+      }
+      y += 6
+    }
   }
 
   // — Header —
@@ -156,97 +259,11 @@ export function buildResumePdfBlob(input: ResumePdfInput): Blob {
   doc.line(M, y, w - M, y)
   y += 22
 
-  // — Summary —
-  addSectionDivider('SUMMARY')
-  doc.setFont(theme.font, 'normal')
-  doc.setFontSize(10.5)
-  doc.setTextColor(...theme.text)
-  if (input.summary.trim()) {
-    const summaryLines = doc.splitTextToSize(input.summary.trim(), bodyW)
-    for (const line of summaryLines) {
-      y = ensureY(doc, y, lh(10.5), M, foot)
-      doc.text(line, M, y)
-      y += lh(10.5)
-    }
-  }
-  y += 10
-
-  // — Skills —
-  addSectionDivider('TECHNICAL SKILLS')
-  doc.setFontSize(10)
-  for (const skillLine of input.displaySkills) {
-    const lines = doc.splitTextToSize(`• ${skillLine}`, bodyW - 12)
-    for (let i = 0; i < lines.length; i++) {
-      y = ensureY(doc, y, lh(10), M, foot)
-      doc.text(lines[i] ?? '', M + (i === 0 ? 0 : 12), y)
-      y += lh(10)
-    }
-  }
-  y += 12
-
-  // — Experience —
-  addSectionDivider('EXPERIENCE')
-  for (const job of input.workHistory) {
-    y = ensureY(doc, y, lh(11) * 3, M, foot)
-    doc.setFont(theme.font, 'bold')
-    doc.setFontSize(10.5)
-    doc.setTextColor(...theme.text)
-    doc.text(job.title, M, y)
-    doc.setFont(theme.font, 'normal')
-    doc.setFontSize(10)
-    doc.setTextColor(...theme.mutedText)
-    doc.text(job.dateRange, w - M, y, { align: 'right' })
-    y += lh(10.5)
-
-    doc.setFont(theme.font, 'bold')
-    doc.setFontSize(10.5)
-    doc.setTextColor(...theme.accent)
-    doc.text(job.company, M, y)
-    if (job.companyMeta) {
-      doc.setFont(theme.font, 'normal')
-      doc.setFontSize(10)
-      doc.setTextColor(...theme.mutedText)
-      doc.text(job.companyMeta, w - M, y, { align: 'right' })
-    }
-    y += lh(10.5)
-
-    doc.setTextColor(...theme.text)
-    for (const bullet of job.bullets) {
-      const trimmed = bullet.trim()
-      if (!trimmed) continue
-      const wrapped = doc.splitTextToSize(trimmed, bodyW - 18)
-      for (let i = 0; i < wrapped.length; i++) {
-        y = ensureY(doc, y, lh(10), M, foot)
-        doc.setFont(theme.font, 'normal')
-        doc.setFontSize(10)
-        if (i === 0) doc.text('•', M + 6, y)
-        doc.text(wrapped[i] ?? '', M + 16, y)
-        y += lh(10)
-      }
-    }
-    y += 8
-  }
-
-  // — Education —
-  addSectionDivider('EDUCATION')
-  for (const edu of input.education) {
-    y = ensureY(doc, y, lh(11) * 2, M, foot)
-    doc.setFont(theme.font, 'bold')
-    doc.setFontSize(10.5)
-    doc.setTextColor(...theme.text)
-    doc.text(edu.headline, M, y)
-    y += lh(10.5)
-    doc.setFont(theme.font, 'normal')
-    doc.setFontSize(10)
-    doc.setTextColor(...theme.mutedText)
-    const metaLines = doc.splitTextToSize(edu.meta, bodyW)
-    for (const line of metaLines) {
-      y = ensureY(doc, y, lh(10), M, foot)
-      doc.text(line, M, y)
-      y += lh(10)
-    }
-    y += 6
-  }
+  // Default single-column order
+  renderSummary(M, bodyW)
+  renderSkills(M, bodyW)
+  renderExperience(M, bodyW)
+  renderEducation(M, bodyW)
 
   return doc.output('blob')
 }

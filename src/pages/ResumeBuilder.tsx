@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   DndContext,
   type DragEndEvent,
@@ -52,12 +53,9 @@ import {
   updateAppliedJob,
 } from '../lib/supabase/repositories'
 import { buildResumePdfBlob } from '../lib/resumePdf'
-import { DEFAULT_RESUME_STYLE_ID, getResumeTheme, RESUME_THEMES, type ResumeStyleId } from '../lib/resumeStyles'
+import { getResumeTheme } from '../lib/resumeStyles'
 import {
-  DEFAULT_RESUME_HEADER_LAYOUT_ID,
   getResumeHeaderLayout,
-  RESUME_HEADER_LAYOUTS,
-  type ResumeHeaderLayoutId,
 } from '../lib/resumeLayouts'
 import {
   buildResumeUserMessage,
@@ -465,11 +463,6 @@ export default function ResumeBuilder() {
   const [resumeJobType, setResumeJobType] = useState<ResumeJobTypeId>('default')
   const [customPromptInstructions, setCustomPromptInstructions] = useState('')
   const isCustomPromptEnabled = resumeJobType === 'custom'
-  const [resumeStyleId, setResumeStyleId] = useState<ResumeStyleId>(DEFAULT_RESUME_STYLE_ID)
-  const resumeTheme = useMemo(() => getResumeTheme(resumeStyleId), [resumeStyleId])
-  const [resumeHeaderLayoutId, setResumeHeaderLayoutId] = useState<ResumeHeaderLayoutId>(
-    DEFAULT_RESUME_HEADER_LAYOUT_ID,
-  )
 
   const resumeSkillLines = useMemo(
     () => getResumeTechnicalSkillDisplayLines(draft),
@@ -744,57 +737,33 @@ export default function ResumeBuilder() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
-  // persist per-user resume style in localStorage
-  useEffect(() => {
+  const getActiveResumeStyle = () => {
     const profileId = profile?.id
-    if (!profileId) return
-    const key = `resumeStyle:${profileId}`
-    try {
-      const stored = localStorage.getItem(key)
-      if (stored && stored in RESUME_THEMES) {
-        setResumeStyleId(stored as ResumeStyleId)
-      } else {
-        setResumeStyleId(DEFAULT_RESUME_STYLE_ID)
+    if (!profileId) {
+      return {
+        theme: getResumeTheme(null),
+        headerLayout: getResumeHeaderLayout(null),
       }
-    } catch {
-      // ignore
     }
-  }, [profile?.id])
-
-  useEffect(() => {
-    const profileId = profile?.id
-    if (!profileId) return
-    const key = `resumeStyle:${profileId}`
-    try {
-      localStorage.setItem(key, resumeStyleId)
-    } catch {
-      // ignore
+    const storedThemeId = (() => {
+      try {
+        return localStorage.getItem(`resumeStyle:${profileId}`)
+      } catch {
+        return null
+      }
+    })()
+    const storedHeaderLayoutId = (() => {
+      try {
+        return localStorage.getItem(`resumeHeaderLayout:${profileId}`)
+      } catch {
+        return null
+      }
+    })()
+    return {
+      theme: getResumeTheme(storedThemeId),
+      headerLayout: getResumeHeaderLayout(storedHeaderLayoutId),
     }
-  }, [profile?.id, resumeStyleId])
-
-  // persist per-user resume header layout in localStorage
-  useEffect(() => {
-    const profileId = profile?.id
-    if (!profileId) return
-    const key = `resumeHeaderLayout:${profileId}`
-    try {
-      const stored = localStorage.getItem(key)
-      setResumeHeaderLayoutId(getResumeHeaderLayout(stored))
-    } catch {
-      // ignore
-    }
-  }, [profile?.id])
-
-  useEffect(() => {
-    const profileId = profile?.id
-    if (!profileId) return
-    const key = `resumeHeaderLayout:${profileId}`
-    try {
-      localStorage.setItem(key, resumeHeaderLayoutId)
-    } catch {
-      // ignore
-    }
-  }, [profile?.id, resumeHeaderLayoutId])
+  }
 
   // IndexedDB helpers to persist FileSystemDirectoryHandle (structuredClone-capable in supporting browsers)
   const IDB_DB = 'resume-generator-handles'
@@ -951,8 +920,6 @@ export default function ResumeBuilder() {
     setJobTitle('')
     setResumeJobType('default')
     setCustomPromptInstructions('')
-    setResumeStyleId(DEFAULT_RESUME_STYLE_ID)
-    setResumeHeaderLayoutId(DEFAULT_RESUME_HEADER_LAYOUT_ID)
     setSkillSortIds([])
     setBulletSortIdsByCompany(
       Object.fromEntries(baseDraft.workHistory.map((w) => [w.id, [] as string[]])),
@@ -1457,6 +1424,7 @@ export default function ResumeBuilder() {
       toast.error('You changed something after the last save. Click Save again before downloading.')
       return
     }
+    const { theme: resumeTheme, headerLayout: resumeHeaderLayoutId } = getActiveResumeStyle()
     const fullName = buildCandidateFullName(profile)
     const titleLine = profile?.role_title ?? ''
     const locationLine = profile?.location ?? ''
@@ -1691,7 +1659,7 @@ export default function ResumeBuilder() {
           })
         : null
 
-    const headerChildren =
+    const headerChildrenBase =
       resumeHeaderLayoutId === 'split'
         ? [splitHeader, headerSpacer].filter(Boolean)
         : [
@@ -1759,6 +1727,71 @@ export default function ResumeBuilder() {
               : []),
           ]
 
+    const headerChildren = headerChildrenBase
+
+    const spacerAfterHeader =
+      resumeHeaderLayoutId === 'split' ? [] : [new Paragraph({ text: '', spacing: { before: 16, after: 40 } })]
+
+    const sectionChildren = [
+      sectionHeading('SUMMARY'),
+      new Paragraph({
+        children: buildHighlightedRuns(draft.summary, 21),
+        alignment: AlignmentType.JUSTIFIED,
+        spacing: { after: 140 },
+      }),
+      sectionHeading('TECHNICAL SKILLS'),
+      ...displaySkills.map((line) =>
+        new Paragraph({
+          children: buildHighlightedSkillRuns(line, 20),
+          bullet: { level: 0 },
+          alignment: AlignmentType.LEFT,
+          spacing: { after: 60 },
+        }),
+      ),
+      new Paragraph({ text: '', spacing: { after: 80 } }),
+      sectionHeading('EXPERIENCE'),
+      ...draft.workHistory.flatMap((item) => [
+        experienceLine(
+          item.title || 'Role',
+          `${monthToLabel(item.start)} - ${item.end === 'Present' ? 'Present' : monthToLabel(item.end)}`,
+          { boldLeft: true, leftSize: 21, rightSize: 19 },
+        ),
+        experienceLine(
+          item.company || 'Company',
+          [item.location, workModeLabel(item.workMode)].filter(Boolean).join(' | '),
+          { leftColor: theme.accent, leftSize: 21, rightSize: 19 },
+        ),
+        ...item.bullets.map((bullet) => bulletLine(bullet)),
+        new Paragraph({ text: '' }),
+      ]),
+      sectionHeading('EDUCATION'),
+      ...draft.education.map(
+        (edu) =>
+          new Paragraph({
+            children: [
+              new TextRun({
+                text: `${edu.degree} ${edu.field ? `in ${edu.field}` : ''}`.trim(),
+                bold: true,
+                size: 21,
+                color: theme.text,
+                font: fontFamily,
+              }),
+            ],
+            spacing: { after: 40 },
+          }),
+      ),
+      ...draft.education.map((edu) =>
+        educationMeta(
+          [
+            [edu.school, edu.location].filter(Boolean).join(' | '),
+            `${monthToLabel(edu.start)} - ${edu.end === 'Present' ? 'Present' : monthToLabel(edu.end)}`,
+          ]
+            .filter(Boolean)
+            .join(' | '),
+        ),
+      ),
+    ]
+
     const doc = new Document({
       styles: {
         default: {
@@ -1812,71 +1845,8 @@ export default function ResumeBuilder() {
                 }),
               ],
             }),
-            // header spacer already added for split layout; for others keep existing rhythm
-            ...(resumeHeaderLayoutId === 'split' ? [] : [new Paragraph({ text: '', spacing: { before: 16, after: 40 } })]),
-            sectionHeading('SUMMARY'),
-            new Paragraph({
-              children: buildHighlightedRuns(draft.summary, 21),
-              alignment: AlignmentType.JUSTIFIED,
-              spacing: { after: 140 },
-            }),
-            sectionHeading('TECHNICAL SKILLS'),
-              // Render each skill display line as a full-width bullet (not a multi-column grid)
-              // displaySkills contains lines like "Frontend: React, TypeScript" or uncategorized skills
-              ...displaySkills.map((line) =>
-                new Paragraph({
-                  children: buildHighlightedSkillRuns(line, 20),
-                  bullet: { level: 0 },
-                  alignment: AlignmentType.LEFT,
-                  spacing: { after: 60 },
-                }),
-              ),
-            new Paragraph({ text: '', spacing: { after: 80 } }),
-            sectionHeading('EXPERIENCE'),
-            ...draft.workHistory.flatMap((item) => [
-              experienceLine(
-                item.title || 'Role',
-                `${monthToLabel(item.start)} - ${
-                  item.end === 'Present' ? 'Present' : monthToLabel(item.end)
-                }`,
-                { boldLeft: true, leftSize: 21, rightSize: 19 },
-              ),
-              experienceLine(
-                item.company || 'Company',
-                [item.location, workModeLabel(item.workMode)].filter(Boolean).join(' | '),
-                { leftColor: theme.accent, leftSize: 21, rightSize: 19 },
-              ),
-              ...item.bullets.map((bullet) => bulletLine(bullet)),
-              new Paragraph({ text: '' }),
-            ]),
-            sectionHeading('EDUCATION'),
-            ...draft.education.map(
-              (edu) =>
-                new Paragraph({
-                  children: [
-                    new TextRun({
-                      text: `${edu.degree} ${edu.field ? `in ${edu.field}` : ''}`.trim(),
-                      bold: true,
-                      size: 21,
-                      color: theme.text,
-                      font: fontFamily,
-                    }),
-                  ],
-                  spacing: { after: 40 },
-                }),
-            ),
-            ...draft.education.map((edu) =>
-              educationMeta(
-                [
-                  [edu.school, edu.location].filter(Boolean).join(' | '),
-                  `${monthToLabel(edu.start)} - ${
-                    edu.end === 'Present' ? 'Present' : monthToLabel(edu.end)
-                  }`,
-                ]
-                  .filter(Boolean)
-                  .join(' | '),
-              ),
-            ),
+            ...spacerAfterHeader,
+            ...sectionChildren,
           ],
         },
       ],
@@ -1957,14 +1927,22 @@ export default function ResumeBuilder() {
   return (
     <div className="ui-page-admin">
       <div className="ui-card">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/35 to-cyan-500/15 text-indigo-100 ring-1 ring-app-accent/35">
-            <FiFileText className="text-base" />
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/35 to-cyan-500/15 text-indigo-100 ring-1 ring-app-accent/35">
+              <FiFileText className="text-base" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Resume tools</p>
+              <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-app-fg">Resume & Cover Letter</h1>
+            </div>
           </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Resume tools</p>
-            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-app-fg">Resume & Cover Letter</h1>
-          </div>
+          <Link
+            to="/resume-style"
+            className="inline-flex shrink-0 items-center justify-center self-start rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] font-semibold text-indigo-200 transition hover:border-indigo-400 hover:text-white sm:mt-0.5"
+          >
+            Open resume style preview
+          </Link>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-app-fg-muted">
           Download saves <strong className="text-app-fg">resume.docx</strong>,{' '}
@@ -2189,30 +2167,13 @@ export default function ResumeBuilder() {
                 )}
               </div>
             </label>
-            <label className="text-xs font-medium text-slate-300">
-              Resume style
-              <CustomSelect
-                className="mt-2"
-                value={resumeStyleId}
-                onChange={(next) => setResumeStyleId(getResumeTheme(next).id)}
-                options={Object.values(RESUME_THEMES).map((theme) => ({
-                  value: theme.id,
-                  label: theme.label,
-                }))}
-              />
-            </label>
-            <label className="text-xs font-medium text-slate-300">
-              Header layout
-              <CustomSelect
-                className="mt-2"
-                value={resumeHeaderLayoutId}
-                onChange={(next) => setResumeHeaderLayoutId(getResumeHeaderLayout(next))}
-                options={Object.values(RESUME_HEADER_LAYOUTS).map((layout) => ({
-                  value: layout.id,
-                  label: layout.label,
-                }))}
-              />
-            </label>
+            <div className="md:col-span-2">
+              <p className="text-xs font-medium text-slate-300">Resume style</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Use <strong className="font-medium text-slate-400">Open resume style preview</strong> at the top of
+                this page; choices are saved for downloads.
+              </p>
+            </div>
             <label className="text-xs font-medium text-slate-300 md:col-span-2">
               Resume prompt focus
               <CustomSelect

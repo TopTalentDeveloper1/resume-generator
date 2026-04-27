@@ -1,4 +1,4 @@
-export type ResumeStyleId = 'classic' | 'modern' | 'minimal'
+export type ResumeStyleId = 'classic' | 'modern' | 'minimal' | 'executive' | 'slate' | 'emerald' | 'rose'
 
 type HexColor = `${string}`
 
@@ -44,6 +44,26 @@ export const RESUME_THEMES: Record<ResumeStyleId, ResumeTheme> = {
       accent: [31, 78, 121],
     },
   },
+  executive: {
+    id: 'executive',
+    label: 'Executive (Times / Burgundy)',
+    docx: {
+      fontFamily: 'Times New Roman',
+      text: '111111',
+      mutedText: '4b5563',
+      headingText: '111111',
+      divider: '6b7280',
+      accent: '7f1d1d',
+    },
+    pdf: {
+      font: 'times',
+      text: [17, 17, 17],
+      mutedText: [75, 85, 99],
+      headingText: [17, 17, 17],
+      divider: [107, 114, 128],
+      accent: [127, 29, 29],
+    },
+  },
   modern: {
     id: 'modern',
     label: 'Modern (Inter / Indigo)',
@@ -66,6 +86,46 @@ export const RESUME_THEMES: Record<ResumeStyleId, ResumeTheme> = {
       accent: [79, 70, 229],
     },
   },
+  slate: {
+    id: 'slate',
+    label: 'Slate (Inter / Steel)',
+    docx: {
+      fontFamily: 'Inter',
+      text: '0b1220',
+      mutedText: '475569',
+      headingText: '0b1220',
+      divider: '334155',
+      accent: '0f766e',
+    },
+    pdf: {
+      font: 'helvetica',
+      text: [11, 18, 32],
+      mutedText: [71, 85, 105],
+      headingText: [11, 18, 32],
+      divider: [51, 65, 85],
+      accent: [15, 118, 110],
+    },
+  },
+  emerald: {
+    id: 'emerald',
+    label: 'Emerald (Calibri / Green)',
+    docx: {
+      fontFamily: 'Calibri',
+      text: '0f172a',
+      mutedText: '475569',
+      headingText: '0f172a',
+      divider: '334155',
+      accent: '047857',
+    },
+    pdf: {
+      font: 'helvetica',
+      text: [15, 23, 42],
+      mutedText: [71, 85, 105],
+      headingText: [15, 23, 42],
+      divider: [51, 65, 85],
+      accent: [4, 120, 87],
+    },
+  },
   minimal: {
     id: 'minimal',
     label: 'Minimal (Calibri / Gray)',
@@ -84,6 +144,26 @@ export const RESUME_THEMES: Record<ResumeStyleId, ResumeTheme> = {
       headingText: [17, 17, 17],
       divider: [153, 153, 153],
       accent: [17, 17, 17],
+    },
+  },
+  rose: {
+    id: 'rose',
+    label: 'Rose (Inter / Rose)',
+    docx: {
+      fontFamily: 'Inter',
+      text: '0f172a',
+      mutedText: '475569',
+      headingText: '0f172a',
+      divider: '334155',
+      accent: 'be123c',
+    },
+    pdf: {
+      font: 'helvetica',
+      text: [15, 23, 42],
+      mutedText: [71, 85, 105],
+      headingText: [15, 23, 42],
+      divider: [51, 65, 85],
+      accent: [190, 18, 60],
     },
   },
 }
