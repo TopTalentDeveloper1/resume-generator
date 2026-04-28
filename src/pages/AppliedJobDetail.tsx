@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FiBriefcase, FiCheck, FiCopy, FiDownload, FiExternalLink, FiFileText, FiSave, FiUser, FiX } from 'react-icons/fi'
-import { supabase } from '../lib/supabaseClient'
-import { fetchAppliedJobDetail, updateAppliedJob } from '../lib/supabase/repositories'
-import { useAuth } from '../hooks/useAuth'
-import type { AppliedJob, ApplicationStatus } from '../types'
+import { supabase } from '@/lib/supabaseClient'
+import { fetchAppliedJobDetail, updateAppliedJob } from '@/lib/supabase/repositories'
+import { useAuth } from '@/hooks/useAuth'
+import type { AppliedJob, ApplicationStatus } from '@/types'
 import { CustomSelect } from '@/shared/ui/CustomSelect'
 import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import { Skeleton, SkeletonLine, SkeletonText } from '@/shared/ui/Skeleton'
-import { buildResumePdfBlob } from '../lib/resumePdf'
-import { getResumeTheme } from '../lib/resumeStyles'
-import { getResumeHeaderLayout } from '../lib/resumeLayouts'
+import { buildResumePdfBlob } from '@/lib/resumePdf'
+import { getResumeTheme } from '@/lib/resumeStyles'
+import { getResumeHeaderLayout } from '@/lib/resumeLayouts'
 import {
   APPLICATION_STATUS_OPTIONS,
   applicationStatusDescription,
   isSelectableApplicationStatus,
-} from '../lib/applicationStatus'
+} from '@/lib/applicationStatus'
 import toast from 'react-hot-toast'
 
 type AppliedJobRow = AppliedJob & {

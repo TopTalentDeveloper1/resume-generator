@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FiCalendar, FiExternalLink, FiFileText, FiFilter, FiSearch, FiTrash2, FiUser } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
-import { supabase } from '../lib/supabaseClient'
-import { deleteAppliedJob, fetchAppliedJobsPage } from '../lib/supabase/repositories'
-import { useAuth } from '../hooks/useAuth'
-import type { AppliedJob } from '../types'
+import { supabase } from '@/lib/supabaseClient'
+import { deleteAppliedJob, fetchAppliedJobsPage } from '@/lib/supabase/repositories'
+import { useAuth } from '@/hooks/useAuth'
+import type { AppliedJob } from '@/types'
 import {
   APPLICATION_STATUS_OPTIONS,
   applicationStatusLabel,
   applicationStatusPillClass,
-} from '../lib/applicationStatus'
+} from '@/lib/applicationStatus'
 import { CustomSelect } from '@/shared/ui/CustomSelect'
 import { Skeleton, SkeletonLine, SkeletonText } from '@/shared/ui/Skeleton'
 import toast from 'react-hot-toast'

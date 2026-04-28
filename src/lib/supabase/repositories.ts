@@ -112,6 +112,21 @@ export async function deleteCalendarEvent(client: Supabase, id: string) {
   return client.from('calendar_events').delete().eq('id', id)
 }
 
+export async function fetchCalendarDirectory(client: Supabase) {
+  return client.rpc('calendar_directory')
+}
+
+export async function fetchCalendarUserLabels(client: Supabase) {
+  return client.from('calendar_user_labels').select('user_id,color,updated_at')
+}
+
+export async function upsertCalendarUserLabel(
+  client: Supabase,
+  row: Database['public']['Tables']['calendar_user_labels']['Insert'],
+) {
+  return client.from('calendar_user_labels').upsert(row, { onConflict: 'user_id' })
+}
+
 export async function listProfilesForAdmin(client: Supabase) {
   return client.from('profiles').select(profileColumns).order('email', { ascending: true })
 }

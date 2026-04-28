@@ -307,7 +307,8 @@ export default function ResumeStylePreview() {
     const compute = () => {
       const w = el.clientWidth
       if (!w) return
-      const next = Math.min(1, Math.max(0.58, w / targetWidth))
+      // Allow smaller scales on narrow devices while keeping the preview legible.
+      const next = Math.min(1, Math.max(0.32, w / targetWidth))
       setPreviewScale(next)
     }
 

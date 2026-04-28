@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session, User } from '@supabase/supabase-js'
 import { AuthContext, type SignUpPayload, type SignUpResult } from './auth-context'
-import { supabase } from '../lib/supabaseClient'
-import * as db from '../lib/supabase/repositories'
-import type { Company, Education, Profile } from '../types'
+import { supabase } from '@/lib/supabaseClient'
+import * as db from '@/lib/supabase/repositories'
+import type { Company, Education, Profile } from '@/types'
 
 function authRedirectUrl() {
   if (typeof window === 'undefined') return undefined

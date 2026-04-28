@@ -41,29 +41,29 @@ import {
   TextRun,
   WidthType,
 } from 'docx'
-import { useAuth } from '../hooks/useAuth'
+import { useAuth } from '@/hooks/useAuth'
 import { CustomSelect } from '@/shared/ui/CustomSelect'
 import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import toast from 'react-hot-toast'
-import { supabase } from '../lib/supabaseClient'
+import { supabase } from '@/lib/supabaseClient'
 import {
   fetchAppliedJobCompanyNameSuggestions,
   fetchAppliedJobTitleSuggestionsForCompany,
   insertAppliedJob,
   updateAppliedJob,
-} from '../lib/supabase/repositories'
-import { buildResumePdfBlob } from '../lib/resumePdf'
-import { getResumeTheme } from '../lib/resumeStyles'
+} from '@/lib/supabase/repositories'
+import { buildResumePdfBlob } from '@/lib/resumePdf'
+import { getResumeTheme } from '@/lib/resumeStyles'
 import {
   getResumeHeaderLayout,
-} from '../lib/resumeLayouts'
+} from '@/lib/resumeLayouts'
 import {
   buildResumeUserMessage,
   isResumeJobTypeId,
   RESUME_JOB_TYPE_OPTIONS,
   RESUME_SYSTEM_PROMPT,
   type ResumeJobTypeId,
-} from '../lib/resumeGenerationPrompts'
+} from '@/lib/resumeGenerationPrompts'
 
 type WorkHistoryItem = {
   id: string

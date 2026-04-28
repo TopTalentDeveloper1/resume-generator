@@ -129,7 +129,7 @@ export default function Navbar() {
                   }`
                 }
               >
-                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                <span className="inline-flex min-w-0 items-center gap-2">
                   <FiUser /> Profile
                 </span>
               </NavLink>
@@ -142,7 +142,7 @@ export default function Navbar() {
                   }`
                 }
               >
-                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                <span className="inline-flex min-w-0 items-center gap-2">
                   <FiLock /> Change password
                 </span>
               </NavLink>
@@ -151,7 +151,7 @@ export default function Navbar() {
                 onClick={() => signOut()}
                 className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-app-fg transition hover:bg-app-elevated"
               >
-                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                <span className="inline-flex min-w-0 items-center gap-2">
                   <FiLogOut /> Sign out
                 </span>
               </button>

@@ -29,7 +29,7 @@ export default function Footer() {
           className="inline-flex items-center gap-1.5 text-app-fg-muted transition hover:text-app-accent-bright"
         >
           <FiMail className="shrink-0 text-app-accent/90" aria-hidden />
-          <span>{CONTACT_EMAIL}</span>
+          <span className="break-all">{CONTACT_EMAIL}</span>
         </a>
         <a
           href={TELEGRAM_URL}
@@ -38,7 +38,7 @@ export default function Footer() {
           className="inline-flex items-center gap-1.5 text-app-fg-muted transition hover:text-app-accent-bright"
         >
           <SiTelegram className="shrink-0 text-sky-400/90" aria-hidden />
-          <span>@{TELEGRAM_HANDLE}</span>
+          <span className="break-all">@{TELEGRAM_HANDLE}</span>
         </a>
       </div>
     </footer>

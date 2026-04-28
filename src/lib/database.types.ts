@@ -185,6 +185,7 @@ export interface Database {
           created_by_name: string
           title: string
           description: string | null
+          meeting_link: string | null
           starts_at: string
           ends_at: string
           created_at: string
@@ -195,6 +196,7 @@ export interface Database {
           created_by_name?: string
           title: string
           description?: string | null
+          meeting_link?: string | null
           starts_at: string
           ends_at: string
           created_at?: string
@@ -205,15 +207,43 @@ export interface Database {
           created_by_name?: string
           title?: string
           description?: string | null
+          meeting_link?: string | null
           starts_at?: string
           ends_at?: string
           created_at?: string
         }
         Relationships: []
       }
+      calendar_user_labels: {
+        Row: {
+          user_id: string
+          color: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          color: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          color?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
-    Functions: Record<string, never>
+    Functions: {
+      calendar_directory: {
+        Args: Record<string, never>
+        Returns: Array<{
+          id: string
+          display_name: string
+          email: string
+        }>
+      }
+    }
     Enums: {
       user_role: UserRole
       work_mode: WorkMode

@@ -3,7 +3,16 @@ import { FiChevronLeft, FiChevronRight, FiCheck, FiClock, FiMoreVertical, FiPlus
 import toast from 'react-hot-toast'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabaseClient'
-import { deleteCalendarEvent, fetchCalendarEvents, insertCalendarEvent, updateCalendarEvent } from '@/lib/supabase/repositories'
+import {
+  deleteCalendarEvent,
+  fetchCalendarDirectory,
+  fetchCalendarEvents,
+  fetchCalendarUserLabels,
+  insertCalendarEvent,
+  updateCalendarEvent,
+  upsertCalendarUserLabel,
+} from '@/lib/supabase/repositories'
+import { layoutDayEvents, type PositionedEvent } from '@/pages/calendar/layout'
 
 type CalendarEventRow = {
   id: string
@@ -82,14 +91,6 @@ const roundToMinutes = (d: Date, stepMinutes: number) => {
   return x
 }
 
-type PositionedEvent = CalendarEventRow & {
-  dayKey: string
-  top: number
-  height: number
-  col: number
-  colSpan: number
-}
-
 const PX_PER_MIN = 1.0 // ~60px/hour, slightly denser
 const HOUR_HEIGHT = 60 * PX_PER_MIN
 
@@ -112,75 +113,7 @@ const hashToIndex = (value: string, mod: number) => {
 
 const colorForUser = (userId: string) => USER_COLOR_PALETTE[hashToIndex(userId, USER_COLOR_PALETTE.length)] ?? '#1a73e8'
 
-function layoutDayEvents(dayEvents: CalendarEventRow[], dayStart: Date): PositionedEvent[] {
-  const withTimes = dayEvents
-    .map((ev) => {
-      const s = new Date(ev.starts_at)
-      const e = new Date(ev.ends_at)
-      const startMin = (s.getTime() - dayStart.getTime()) / 60000
-      const endMin = (e.getTime() - dayStart.getTime()) / 60000
-      const top = Math.max(0, startMin) * PX_PER_MIN
-      const height = Math.max(16, (Math.max(startMin + 1, endMin) - Math.max(0, startMin)) * PX_PER_MIN)
-      return { ev, s, e, top, height }
-    })
-    .sort((a, b) => a.s.getTime() - b.s.getTime())
-
-  // Google Calendar-like overlap layout:
-  // 1) Split into overlap "clusters" (connected by time overlap)
-  // 2) Within each cluster, greedy column assignment
-  // 3) Width is based on cluster column count (not entire day)
-  const out: PositionedEvent[] = []
-
-  const clusters: Array<typeof withTimes> = []
-  let current: typeof withTimes = []
-  let clusterEnd: Date | null = null
-  for (const item of withTimes) {
-    if (current.length === 0) {
-      current = [item]
-      clusterEnd = item.e
-      continue
-    }
-    // Overlap check for clustering: start strictly before current cluster end.
-    if (clusterEnd && item.s < clusterEnd) {
-      current.push(item)
-      if (item.e > clusterEnd) clusterEnd = item.e
-    } else {
-      clusters.push(current)
-      current = [item]
-      clusterEnd = item.e
-    }
-  }
-  if (current.length) clusters.push(current)
-
-  for (const cluster of clusters) {
-    const colsEnd: Date[] = []
-    const placed: Array<{ ev: CalendarEventRow; top: number; height: number; col: number }> = []
-    for (const item of cluster) {
-      let col = colsEnd.findIndex((end) => end <= item.s)
-      if (col === -1) {
-        col = colsEnd.length
-        colsEnd.push(item.e)
-      } else {
-        colsEnd[col] = item.e
-      }
-      placed.push({ ev: item.ev, top: item.top, height: item.height, col })
-    }
-
-    const totalCols = Math.max(1, colsEnd.length)
-    for (const p of placed) {
-      out.push({
-        ...p.ev,
-        dayKey: dayStart.toDateString(),
-        top: p.top,
-        height: p.height,
-        col: p.col,
-        colSpan: totalCols,
-      })
-    }
-  }
-
-  return out
-}
+// `layoutDayEvents` extracted to `src/pages/calendar/layout.ts`.
 
 export default function Calendar() {
   const { profile } = useAuth()
@@ -277,7 +210,7 @@ export default function Calendar() {
 
   const fetchDirectory = async () => {
     try {
-      const { data, error } = await supabase.rpc('calendar_directory')
+      const { data, error } = await fetchCalendarDirectory(supabase)
       if (error) throw error
       const users = (data ?? []) as CalendarDirectoryUser[]
       setDirectoryUsers(users)
@@ -300,7 +233,7 @@ export default function Calendar() {
 
   const fetchUserLabels = async () => {
     try {
-      const { data, error } = await (supabase as any).from('calendar_user_labels').select('user_id,color')
+      const { data, error } = await fetchCalendarUserLabels(supabase)
       if (error) throw error
       const map: Record<string, string> = {}
       for (const row of (data ?? []) as Array<{ user_id: string; color: string }>) {
@@ -325,9 +258,11 @@ export default function Calendar() {
       prevColor = prev[userId]
       return { ...prev, [userId]: color }
     })
-    const { error } = await (supabase as any)
-      .from('calendar_user_labels')
-      .upsert({ user_id: userId, color, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    const { error } = await upsertCalendarUserLabel(supabase, {
+      user_id: userId,
+      color,
+      updated_at: new Date().toISOString(),
+    })
     if (error) {
       // revert
       setUserColors((prev) => {
@@ -368,15 +303,15 @@ export default function Calendar() {
       if (!map.has(key)) map.set(key, [])
       map.get(key)!.push(ev)
     }
-    const out: PositionedEvent[] = []
+    const out: Array<PositionedEvent<CalendarEventRow>> = []
     for (const d of days) {
-      out.push(...layoutDayEvents(map.get(d.toDateString()) ?? [], startOfDay(d)))
+      out.push(...layoutDayEvents(map.get(d.toDateString()) ?? [], startOfDay(d), PX_PER_MIN))
     }
     return out
   }, [days, visibleEvents])
 
   const positionedByDayKey = useMemo(() => {
-    const map = new Map<string, PositionedEvent[]>()
+    const map = new Map<string, Array<PositionedEvent<CalendarEventRow>>>()
     for (const d of days) map.set(startOfDay(d).toDateString(), [])
     for (const ev of positioned) {
       const key = ev.dayKey
@@ -443,11 +378,10 @@ export default function Calendar() {
         created_by: profile.id,
         title: title.trim() || 'Meeting',
         description: description.trim() || null,
-        // TODO: regenerate `database.types.ts` to avoid `any` cast for new column.
         meeting_link: meetingLink.trim() || null,
         starts_at: s.toISOString(),
         ends_at: e.toISOString(),
-      } as any)
+      })
       if (error) throw error
       toast.success('Meeting added.')
       setCreateOpen(false)
@@ -554,7 +488,7 @@ export default function Calendar() {
         meeting_link: meetingLink.trim() || null,
         starts_at: s.toISOString(),
         ends_at: e.toISOString(),
-      } as any)
+      })
       if (error) throw error
       toast.success('Meeting updated.')
       setCreateOpen(false)
@@ -844,7 +778,73 @@ export default function Calendar() {
         {/* Main grid */}
         {viewMode === 'week' ? (
           <section className="ui-card overflow-hidden p-0">
-            <div ref={scrollRef} className="max-h-[72vh] overflow-auto app-scrollbar">
+            {/* Mobile agenda (Google Calendar-like fallback) */}
+            <div className="sm:hidden">
+              <div className="border-b border-white/10 bg-app-surface/60 px-4 py-3">
+                <p className="text-xs font-semibold text-slate-300">Agenda</p>
+                <p className="mt-0.5 text-[11px] text-slate-500">Tap a meeting to view details. Use Create to add.</p>
+              </div>
+              <div className="divide-y divide-white/10">
+                {days.map((d) => {
+                  const isToday = sameDay(d, new Date(nowTick))
+                  const dayEvents = visibleEvents
+                    .filter((ev) => sameDay(new Date(ev.starts_at), d))
+                    .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())
+                  return (
+                    <div key={d.toISOString()} className="px-4 py-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className={`text-xs font-semibold ${isToday ? 'text-emerald-200' : 'text-slate-200'}`}>
+                            {d.toLocaleDateString(undefined, { weekday: 'long' })}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openCreateAt(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9, 0, 0, 0))}
+                          className="rounded-full border border-white/10 bg-slate-950/35 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-white/5"
+                        >
+                          + Add
+                        </button>
+                      </div>
+
+                      <div className="mt-3 space-y-2">
+                        {dayEvents.length === 0 ? (
+                          <p className="text-xs text-slate-500">No meetings</p>
+                        ) : (
+                          dayEvents.map((ev) => {
+                            const s = new Date(ev.starts_at)
+                            const e = new Date(ev.ends_at)
+                            const evColor = userColors[ev.created_by] ?? colorForUser(ev.created_by)
+                            return (
+                              <button
+                                key={ev.id}
+                                type="button"
+                                onClick={() => openEvent(ev)}
+                                className="flex w-full items-start gap-3 rounded-2xl border border-white/10 bg-slate-950/25 px-3 py-2 text-left transition hover:bg-white/5"
+                              >
+                                <span className="mt-1 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: evColor }} />
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-xs font-semibold text-slate-100">{ev.title}</p>
+                                  <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                                    {s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–{e.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {ev.created_by_name}
+                                  </p>
+                                </div>
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Desktop/week grid */}
+            <div ref={scrollRef} className="hidden max-h-[72vh] overflow-auto app-scrollbar sm:block">
               {/* Sticky header (keeps perfect column alignment even with scrollbar) */}
               <div className="sticky top-0 z-20 grid grid-cols-[56px_1fr] border-b border-white/10 bg-app-surface/60 backdrop-blur">
                 <div className="h-14 border-r border-white/10" />
@@ -988,64 +988,70 @@ export default function Calendar() {
                 ))}
               </div>
             </div>
-            <div className="grid grid-cols-7">
-              {monthGridDays.map((d) => {
-                const inMonth = d.getMonth() === monthAnchor.getMonth()
-                const isToday = sameDay(d, new Date(nowTick))
-                const dayEvents = visibleEvents.filter((ev) => sameDay(new Date(ev.starts_at), d))
-                const show = dayEvents.slice(0, 3)
-                const more = Math.max(0, dayEvents.length - show.length)
-                return (
-                  <div
-                    key={d.toISOString()}
-                    className={`min-h-[120px] border-b border-l border-white/10 p-2 ${!inMonth ? 'bg-slate-950/20 opacity-70' : ''}`}
-                    onDoubleClick={() => {
-                      setViewMode('week')
-                      setWeekStart(startOfWeekMonday(d))
-                    }}
-                    title="Double-click to open week"
-                  >
-                    <div className="flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={() => {
+            <div className="overflow-x-auto app-scrollbar">
+              <div className="min-w-[720px]">
+                <div className="grid grid-cols-7">
+                  {monthGridDays.map((d) => {
+                    const inMonth = d.getMonth() === monthAnchor.getMonth()
+                    const isToday = sameDay(d, new Date(nowTick))
+                    const dayEvents = visibleEvents.filter((ev) => sameDay(new Date(ev.starts_at), d))
+                    const show = dayEvents.slice(0, 3)
+                    const more = Math.max(0, dayEvents.length - show.length)
+                    return (
+                      <div
+                        key={d.toISOString()}
+                        className={`min-h-[110px] border-b border-l border-white/10 p-2 ${!inMonth ? 'bg-slate-950/20 opacity-70' : ''}`}
+                        onDoubleClick={() => {
                           setViewMode('week')
                           setWeekStart(startOfWeekMonday(d))
                         }}
-                        className={`h-7 w-7 rounded-full text-xs font-semibold transition ${
-                          isToday ? 'bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/30' : 'text-slate-200 hover:bg-white/5'
-                        }`}
+                        title="Double-click to open week"
                       >
-                        {d.getDate()}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openCreateAt(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9, 0, 0, 0))}
-                        className="rounded-full px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:bg-white/5"
-                      >
-                        + Add
-                      </button>
-                    </div>
-                    <div className="mt-2 space-y-1">
-                      {show.map((ev) => {
-                        const evColor = userColors[ev.created_by] ?? colorForUser(ev.created_by)
-                        return (
+                        <div className="flex items-center justify-between">
                           <button
-                            key={ev.id}
                             type="button"
-                            onClick={() => openEvent(ev)}
-                            className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-left text-[11px] text-slate-100 hover:bg-white/10"
+                            onClick={() => {
+                              setViewMode('week')
+                              setWeekStart(startOfWeekMonday(d))
+                            }}
+                            className={`h-7 w-7 rounded-full text-xs font-semibold transition ${
+                              isToday
+                                ? 'bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/30'
+                                : 'text-slate-200 hover:bg-white/5'
+                            }`}
                           >
-                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: evColor }} />
-                            <span className="truncate font-semibold">{ev.title}</span>
+                            {d.getDate()}
                           </button>
-                        )
-                      })}
-                      {more > 0 && <p className="text-[11px] text-slate-400">+{more} more</p>}
-                    </div>
-                  </div>
-                )
-              })}
+                          <button
+                            type="button"
+                            onClick={() => openCreateAt(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 9, 0, 0, 0))}
+                            className="rounded-full px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:bg-white/5"
+                          >
+                            + Add
+                          </button>
+                        </div>
+                        <div className="mt-2 space-y-1">
+                          {show.map((ev) => {
+                            const evColor = userColors[ev.created_by] ?? colorForUser(ev.created_by)
+                            return (
+                              <button
+                                key={ev.id}
+                                type="button"
+                                onClick={() => openEvent(ev)}
+                                className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-left text-[11px] text-slate-100 hover:bg-white/10"
+                              >
+                                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: evColor }} />
+                                <span className="truncate font-semibold">{ev.title}</span>
+                              </button>
+                            )
+                          })}
+                          {more > 0 && <p className="text-[11px] text-slate-400">+{more} more</p>}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
             </div>
           </section>
         )}

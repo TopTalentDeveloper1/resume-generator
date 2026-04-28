@@ -11,7 +11,6 @@ import AppliedJobHistory from './pages/AppliedJobHistory'
 import ChangePassword from './pages/ChangePassword'
 import Calendar from './pages/Calendar'
 import Home from './pages/Home'
-import PendingApproval from './pages/PendingApproval'
 import Profile from './pages/Profile'
 import ResumeBuilder from './pages/ResumeBuilder'
 import ResumeStylePreview from './pages/ResumeStylePreview'
@@ -131,14 +130,6 @@ function App() {
             <RequireAdmin>
               <Admin />
             </RequireAdmin>
-          }
-        />
-        <Route
-          path="/pending"
-          element={
-            <RequireAuth>
-              <PendingApproval />
-            </RequireAuth>
           }
         />
         <Route
