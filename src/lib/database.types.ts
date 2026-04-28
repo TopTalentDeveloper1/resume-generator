@@ -178,6 +178,39 @@ export interface Database {
         }
         Relationships: []
       }
+      calendar_events: {
+        Row: {
+          id: string
+          created_by: string
+          created_by_name: string
+          title: string
+          description: string | null
+          starts_at: string
+          ends_at: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          created_by: string
+          created_by_name?: string
+          title: string
+          description?: string | null
+          starts_at: string
+          ends_at: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          created_by?: string
+          created_by_name?: string
+          title?: string
+          description?: string | null
+          starts_at?: string
+          ends_at?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: Record<string, never>

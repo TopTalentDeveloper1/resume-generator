@@ -78,6 +78,40 @@ export async function deleteEducationsByIds(client: Supabase, ids: string[]) {
   return client.from('educations').delete().in('id', ids)
 }
 
+const calendarEventColumns =
+  'id, created_by, created_by_name, title, description, meeting_link, starts_at, ends_at, created_at' as const
+
+export async function fetchCalendarEvents(
+  client: Supabase,
+  opts: { from: string; to: string },
+) {
+  return client
+    .from('calendar_events')
+    .select(calendarEventColumns)
+    .gte('starts_at', opts.from)
+    .lte('starts_at', opts.to)
+    .order('starts_at', { ascending: true })
+}
+
+export async function insertCalendarEvent(
+  client: Supabase,
+  row: Database['public']['Tables']['calendar_events']['Insert'],
+) {
+  return client.from('calendar_events').insert(row).select(calendarEventColumns).single()
+}
+
+export async function updateCalendarEvent(
+  client: Supabase,
+  id: string,
+  row: Database['public']['Tables']['calendar_events']['Update'],
+) {
+  return client.from('calendar_events').update(row).eq('id', id).select(calendarEventColumns).single()
+}
+
+export async function deleteCalendarEvent(client: Supabase, id: string) {
+  return client.from('calendar_events').delete().eq('id', id)
+}
+
 export async function listProfilesForAdmin(client: Supabase) {
   return client.from('profiles').select(profileColumns).order('email', { ascending: true })
 }

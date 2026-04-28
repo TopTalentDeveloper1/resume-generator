@@ -9,6 +9,7 @@ import Admin from './pages/Admin'
 import AppliedJobDetail from './pages/AppliedJobDetail'
 import AppliedJobHistory from './pages/AppliedJobHistory'
 import ChangePassword from './pages/ChangePassword'
+import Calendar from './pages/Calendar'
 import Home from './pages/Home'
 import PendingApproval from './pages/PendingApproval'
 import Profile from './pages/Profile'
@@ -73,6 +74,14 @@ function App() {
             <RequireApproved>
               <ResumeStylePreview />
             </RequireApproved>
+          }
+        />
+        <Route
+          path="/calendar"
+          element={
+            <RequireAuth>
+              <Calendar />
+            </RequireAuth>
           }
         />
         <Route path="/resume-preview" element={<Navigate to="/resume-style" replace />} />

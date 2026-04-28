@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   FiBriefcase,
+  FiCalendar,
   FiFileText,
   FiGrid,
   FiLock,
@@ -82,6 +83,14 @@ export default function Navbar() {
           >
             <span className="inline-flex items-center gap-2">
               <FiBriefcase /> Applied jobs
+            </span>
+          </NavLink>
+          <NavLink
+            to="/calendar"
+            className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <FiCalendar /> Calendar
             </span>
           </NavLink>
           {isAdmin && (
@@ -193,6 +202,15 @@ export default function Navbar() {
             >
               <span className="inline-flex items-center gap-2">
                 <FiBriefcase /> Applied jobs
+              </span>
+            </NavLink>
+            <NavLink
+              to="/calendar"
+              className={({ isActive }) => `${linkBase} ${isActive ? linkActive : linkInactive}`}
+              onClick={() => setIsMobileOpen(false)}
+            >
+              <span className="inline-flex items-center gap-2">
+                <FiCalendar /> Calendar
               </span>
             </NavLink>
             {isAdmin && (
