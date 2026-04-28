@@ -78,9 +78,9 @@ function App() {
         <Route
           path="/calendar"
           element={
-            <RequireAuth>
+            <RequireApproved>
               <Calendar />
-            </RequireAuth>
+            </RequireApproved>
           }
         />
         <Route path="/resume-preview" element={<Navigate to="/resume-style" replace />} />
