@@ -16,6 +16,9 @@ const educationColumns =
 export const appliedJobsWithProfileSelect =
   'id, profile_id, folder_name, status, company_name, job_title, job_description, skills, resume_snapshot, interview_meeting_link, interviewer_name, interviewer_country, interviewer_linkedin_url, interview_notes, created_at, profiles(first_name,last_name,email)' as const
 
+export const dashboardAppliedJobsSelect =
+  'id, profile_id, folder_name, status, company_name, job_title, created_at, profiles(first_name,last_name,email)' as const
+
 export async function fetchProfileByUserId(client: Supabase, userId: string) {
   return client.from('profiles').select(profileColumns).eq('id', userId).maybeSingle()
 }
@@ -293,6 +296,46 @@ export async function fetchAppliedJobsPage(
       filters.push(`profile_id.in.(${profileIdsMatchingSearch.join(',')})`)
     }
     query = query.or(filters.join(','))
+  }
+
+  return query
+}
+
+export async function fetchDashboardAppliedJobs(
+  client: Supabase,
+  opts: {
+    profileId: string | undefined
+    isAdmin: boolean
+    limit: number
+    /** Inclusive start date filter (YYYY-MM-DD) for `created_at` */
+    createdFrom?: string | null
+    /** Inclusive end date filter (YYYY-MM-DD) for `created_at` */
+    createdTo?: string | null
+  },
+) {
+  const limit = Math.max(1, Math.min(500, opts.limit))
+  let query = client
+    .from('applied_jobs')
+    .select(dashboardAppliedJobsSelect)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+
+  if (!opts.isAdmin) {
+    query = query.eq('profile_id', opts.profileId ?? '')
+  }
+
+  const createdFrom = opts.createdFrom?.trim()
+  if (createdFrom) {
+    query = query.gte('created_at', `${createdFrom}T00:00:00.000Z`)
+  }
+
+  const createdTo = opts.createdTo?.trim()
+  if (createdTo) {
+    const parsed = new Date(`${createdTo}T00:00:00.000Z`)
+    if (!Number.isNaN(parsed.getTime())) {
+      const nextDay = new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate() + 1))
+      query = query.lt('created_at', nextDay.toISOString())
+    }
   }
 
   return query
