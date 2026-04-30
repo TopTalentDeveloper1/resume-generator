@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth'
 import type { Profile } from '@/types'
 import LoadingSpinner from '@/shared/ui/LoadingSpinner'
 import { Skeleton, SkeletonLine, SkeletonText } from '@/shared/ui/Skeleton'
+import { Modal } from '@/shared/ui/Modal'
 import toast from 'react-hot-toast'
 
 type AdminConfirmModalState =
@@ -127,6 +128,11 @@ export default function Admin() {
     setConfirmText('')
   }
 
+  const safeCloseConfirmModal = () => {
+    if (actionBusy) return
+    closeConfirmModal()
+  }
+
   const confirmDeleteCount =
     confirmModal.kind === 'delete'
       ? confirmModal.profileIds.filter((id) => id !== currentUserId).length
@@ -175,87 +181,69 @@ export default function Admin() {
 
   return (
     <div className="ui-page-admin">
-      {confirmModal.kind !== 'none' && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-label={modalTitle}
-        >
-          <div className="w-full max-w-lg rounded-3xl border border-white/10 bg-slate-950/95 p-5 shadow-[0_28px_80px_-48px_rgba(0,0,0,0.95)]">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Confirm</p>
-                <h2 className="mt-1 text-lg font-semibold text-app-fg">{modalTitle}</h2>
-                <p className="mt-2 text-sm leading-relaxed text-app-fg-muted">{modalBody}</p>
-              </div>
-              <button
-                type="button"
-                onClick={closeConfirmModal}
-                disabled={actionBusy}
-                className="rounded-full border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Close
-              </button>
-            </div>
-
-            {confirmModal.kind === 'delete' && confirmDeleteRequiresTyping && (
-              <div className="mt-4 rounded-2xl border border-rose-500/25 bg-rose-500/10 p-4">
-                <p className="text-xs font-semibold text-rose-200">Extra confirmation</p>
-                <p className="mt-1 text-xs text-rose-100/80">
-                  Type <span className="font-semibold">DELETE</span> to confirm removing {confirmDeleteCount} users.
-                </p>
-                <input
-                  value={confirmText}
-                  onChange={(e) => setConfirmText(e.target.value)}
-                  placeholder="Type DELETE"
-                  className="mt-3 w-full rounded-2xl border border-rose-500/30 bg-slate-950/40 px-4 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
-                />
-              </div>
-            )}
-
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={closeConfirmModal}
-                disabled={actionBusy}
-                className="rounded-full border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={runConfirmAction}
-                disabled={actionBusy || (confirmModal.kind === 'delete' && !canConfirmDelete)}
-                className={`rounded-full px-4 py-2 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 ${
-                  confirmModal.kind === 'delete' ? 'bg-rose-500/80 hover:bg-rose-500' : 'bg-indigo-500/80 hover:bg-indigo-500'
-                }`}
-              >
-                {actionBusy ? (
-                  <span className="inline-flex items-center gap-2">
-                    <LoadingSpinner label="Working" className="border-slate-200/40 border-t-slate-200" />
-                    Working...
-                  </span>
-                ) : confirmModal.kind === 'delete' ? (
-                  confirmDeleteCount === 1 ? (
-                    'Delete user'
-                  ) : (
-                    `Delete ${confirmDeleteCount} users`
-                  )
-                ) : confirmModal.kind === 'approve' ? (
-                  confirmModal.approved ? (
-                    'Approve'
-                  ) : (
-                    'Disapprove'
-                  )
-                ) : (
-                  'Confirm'
-                )}
-              </button>
-            </div>
+      <Modal
+        open={confirmModal.kind !== 'none'}
+        onClose={safeCloseConfirmModal}
+        eyebrow="Confirm"
+        title={modalTitle}
+        description={modalBody}
+        ariaLabel={modalTitle}
+      >
+        {confirmModal.kind === 'delete' && confirmDeleteRequiresTyping && (
+          <div className="rounded-2xl border border-rose-500/25 bg-rose-500/10 p-4">
+            <p className="text-xs font-semibold text-rose-200">Extra confirmation</p>
+            <p className="mt-1 text-xs text-rose-100/80">
+              Type <span className="font-semibold">DELETE</span> to confirm removing {confirmDeleteCount} users.
+            </p>
+            <input
+              value={confirmText}
+              onChange={(e) => setConfirmText(e.target.value)}
+              placeholder="Type DELETE"
+              className="mt-3 w-full rounded-2xl border border-rose-500/30 bg-slate-950/40 px-4 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-rose-400 focus:outline-none"
+            />
           </div>
+        )}
+
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button
+            type="button"
+            onClick={safeCloseConfirmModal}
+            disabled={actionBusy}
+            className="rounded-full border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={runConfirmAction}
+            disabled={actionBusy || (confirmModal.kind === 'delete' && !canConfirmDelete)}
+            className={`rounded-full px-4 py-2 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50 ${
+              confirmModal.kind === 'delete' ? 'bg-rose-500/80 hover:bg-rose-500' : 'bg-indigo-500/80 hover:bg-indigo-500'
+            }`}
+          >
+            {actionBusy ? (
+              <span className="inline-flex items-center gap-2">
+                <LoadingSpinner label="Working" className="border-slate-200/40 border-t-slate-200" />
+                Working...
+              </span>
+            ) : confirmModal.kind === 'delete' ? (
+              confirmDeleteCount === 1 ? (
+                'Delete user'
+              ) : (
+                `Delete ${confirmDeleteCount} users`
+              )
+            ) : confirmModal.kind === 'approve' ? (
+              confirmModal.approved ? (
+                'Approve'
+              ) : (
+                'Disapprove'
+              )
+            ) : (
+              'Confirm'
+            )}
+          </button>
         </div>
-      )}
+      </Modal>
       <div className="mb-6 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Admin</p>

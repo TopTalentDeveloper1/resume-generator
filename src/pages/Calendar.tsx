@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiChevronLeft, FiChevronRight, FiCheck, FiClock, FiMoreVertical, FiPlus, FiSearch } from 'react-icons/fi'
 import toast from 'react-hot-toast'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabaseClient'
 import {
   deleteCalendarEvent,
+  fetchAppliedJobsForCalendarLink,
+  fetchAppliedJobDetail,
   fetchCalendarDirectory,
   fetchCalendarEvents,
   fetchCalendarUserLabels,
@@ -13,6 +16,7 @@ import {
   upsertCalendarUserLabel,
 } from '@/lib/supabase/repositories'
 import { layoutDayEvents, type PositionedEvent } from '@/pages/calendar/layout'
+import { Modal } from '@/shared/ui/Modal'
 
 type CalendarEventRow = {
   id: string
@@ -115,8 +119,51 @@ const colorForUser = (userId: string) => USER_COLOR_PALETTE[hashToIndex(userId, 
 
 // `layoutDayEvents` extracted to `src/pages/calendar/layout.ts`.
 
+const firstNameOnly = (value: string) => {
+  const trimmed = (value ?? '').trim()
+  if (!trimmed) return ''
+  return trimmed.split(/\s+/)[0] ?? trimmed
+}
+
+const extractRelatedApplication = (raw: string | null | undefined) => {
+  const value = (raw ?? '').trim()
+  if (!value) return { appId: '', appLabel: '', body: '' }
+  const lines = value.split('\n')
+  const idIdx = lines.findIndex((l) => /^ApplicationId:\s*/i.test(l))
+  const labelIdx = lines.findIndex((l) => /^ApplicationLabel:\s*/i.test(l))
+  const legacyIdx = lines.findIndex((l) => /^Application:\s*/i.test(l))
+
+  const appId = idIdx >= 0 ? (lines[idIdx] ?? '').replace(/^ApplicationId:\s*/i, '').trim() : ''
+  const appLabel =
+    labelIdx >= 0 ? (lines[labelIdx] ?? '').replace(/^ApplicationLabel:\s*/i, '').trim() : ''
+
+  const legacy = legacyIdx >= 0 ? (lines[legacyIdx] ?? '').replace(/^Application:\s*/i, '').trim() : ''
+  const legacyIdMatch = legacy.match(/^\/applied-history\/([^/?#\s]+)$/i)
+  const legacyId = legacyIdMatch?.[1] ?? ''
+
+  const stripIdx = new Set<number>([idIdx, labelIdx, legacyIdx].filter((x) => x >= 0))
+  const bodyLines = lines.filter((_, idx) => !stripIdx.has(idx))
+  return { appId: appId || legacyId, appLabel, body: bodyLines.join('\n').trim() }
+}
+
+const buildDescriptionWithRelated = (body: string, appId: string, appLabel: string) => {
+  const cleanBody = (body ?? '').trim()
+  const cleanId = (appId ?? '').trim()
+  const cleanLabel = (appLabel ?? '').trim()
+  if (!cleanId) return cleanBody || null
+  return [
+    `ApplicationId: ${cleanId}`,
+    cleanLabel ? `ApplicationLabel: ${cleanLabel}` : null,
+    cleanBody || null,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 export default function Calendar() {
   const { profile } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
   const [events, setEvents] = useState<CalendarEventRow[]>([])
   const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week')
@@ -135,6 +182,19 @@ export default function Calendar() {
   const [title, setTitle] = useState('Meeting')
   const [description, setDescription] = useState('')
   const [meetingLink, setMeetingLink] = useState('')
+  const [relatedApplicationId, setRelatedApplicationId] = useState('')
+  const [relatedApplicationLabel, setRelatedApplicationLabel] = useState('')
+  const [relatedSearch, setRelatedSearch] = useState('')
+  const [relatedResults, setRelatedResults] = useState<
+    Array<{
+      id: string
+      company_name: string | null
+      job_title: string | null
+      folder_name: string
+      profiles?: { first_name?: string | null; last_name?: string | null; email?: string | null } | null
+    }>
+  >([])
+  const [relatedLoading, setRelatedLoading] = useState(false)
   const [startLocal, setStartLocal] = useState(() => {
     const d = new Date()
     d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0)
@@ -147,6 +207,7 @@ export default function Calendar() {
   })
   const [selectedEvent, setSelectedEvent] = useState<CalendarEventRow | null>(null)
   const [editing, setEditing] = useState(false)
+  const [canOpenRelatedJob, setCanOpenRelatedJob] = useState(true)
   const canEditSelected = Boolean(
     selectedEvent &&
       profile &&
@@ -207,6 +268,24 @@ export default function Calendar() {
   useEffect(() => {
     fetchWeek()
   }, [range.from.getTime(), viewMode])
+
+  const pendingOpenEventIdRef = useRef<string | null>(null)
+  useEffect(() => {
+    const state = location.state as { openEventId?: string | null } | null
+    const id = state?.openEventId ?? null
+    if (id) pendingOpenEventIdRef.current = id
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const pending = pendingOpenEventIdRef.current
+    if (!pending) return
+    const ev = events.find((e) => e.id === pending)
+    if (!ev) return
+    pendingOpenEventIdRef.current = null
+    openEvent(ev)
+    navigate('.', { replace: true, state: null })
+  }, [events, navigate])
 
   const fetchDirectory = async () => {
     try {
@@ -377,7 +456,7 @@ export default function Calendar() {
       const { error } = await insertCalendarEvent(supabase, {
         created_by: profile.id,
         title: title.trim() || 'Meeting',
-        description: description.trim() || null,
+        description: buildDescriptionWithRelated(description, relatedApplicationId, relatedApplicationLabel),
         meeting_link: meetingLink.trim() || null,
         starts_at: s.toISOString(),
         ends_at: e.toISOString(),
@@ -399,6 +478,10 @@ export default function Calendar() {
     setEditing(false)
     setDescription('')
     setMeetingLink('')
+    setRelatedApplicationId('')
+    setRelatedApplicationLabel('')
+    setRelatedSearch('')
+    setRelatedResults([])
     const s = roundToMinutes(d, 15)
     const e = new Date(s)
     e.setMinutes(e.getMinutes() + 30)
@@ -414,6 +497,10 @@ export default function Calendar() {
     setTitle('Meeting')
     setDescription('')
     setMeetingLink('')
+    setRelatedApplicationId('')
+    setRelatedApplicationLabel('')
+    setRelatedSearch('')
+    setRelatedResults([])
     const s = roundToMinutes(new Date(), 15)
     const e = new Date(s)
     e.setMinutes(e.getMinutes() + 30)
@@ -461,12 +548,47 @@ export default function Calendar() {
     setSelectedEvent(ev)
     setEditing(false)
     setTitle(ev.title)
-    setDescription(ev.description ?? '')
+    const extracted = extractRelatedApplication(ev.description)
+    setDescription(extracted.body)
+    setRelatedApplicationId(extracted.appId)
+    setRelatedApplicationLabel(extracted.appLabel)
+    setRelatedSearch('')
+    setRelatedResults([])
     setMeetingLink(ev.meeting_link ?? '')
     setStartLocal(toDateTimeLocalValue(new Date(ev.starts_at)))
     setEndLocal(toDateTimeLocalValue(new Date(ev.ends_at)))
     setCreateOpen(true)
   }
+
+  useEffect(() => {
+    const appId = relatedApplicationId.trim()
+    if (!createOpen || !appId) {
+      setCanOpenRelatedJob(true)
+      return
+    }
+    if (profile?.role === 'admin') {
+      setCanOpenRelatedJob(true)
+      return
+    }
+    if (!profile?.id) {
+      setCanOpenRelatedJob(false)
+      return
+    }
+
+    let cancelled = false
+    const run = async () => {
+      const { error } = await fetchAppliedJobDetail(supabase, appId, {
+        profileId: profile.id,
+        isAdmin: false,
+      })
+      if (cancelled) return
+      setCanOpenRelatedJob(!error)
+    }
+    void run()
+    return () => {
+      cancelled = true
+    }
+  }, [createOpen, profile?.id, profile?.role, relatedApplicationId])
 
   const saveEdit = async () => {
     if (!selectedEvent || !profile?.id) return
@@ -484,7 +606,7 @@ export default function Calendar() {
     try {
       const { error } = await updateCalendarEvent(supabase, selectedEvent.id, {
         title: title.trim() || 'Meeting',
-        description: description.trim() || null,
+        description: buildDescriptionWithRelated(description, relatedApplicationId, relatedApplicationLabel),
         meeting_link: meetingLink.trim() || null,
         starts_at: s.toISOString(),
         ends_at: e.toISOString(),
@@ -517,6 +639,34 @@ export default function Calendar() {
       toast.error(msg)
     }
   }
+
+  useEffect(() => {
+    if (!createOpen) return
+    if (selectedEvent && !editing) return
+    const term = relatedSearch.trim()
+    if (term.length < 2) {
+      setRelatedResults([])
+      setRelatedLoading(false)
+      return
+    }
+    const timer = window.setTimeout(async () => {
+      setRelatedLoading(true)
+      const { data, error } = await fetchAppliedJobsForCalendarLink(supabase, {
+        profileId: profile?.id,
+        isAdmin: profile?.role === 'admin',
+        search: term,
+        limit: 12,
+      })
+      if (error) {
+        setRelatedResults([])
+        setRelatedLoading(false)
+        return
+      }
+      setRelatedResults((data as typeof relatedResults) ?? [])
+      setRelatedLoading(false)
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [createOpen, editing, profile?.id, profile?.role, relatedSearch, selectedEvent])
 
   return (
     <div className="mx-auto w-full max-w-[1600px] px-2 py-3 sm:px-4 sm:py-5">
@@ -818,6 +968,7 @@ export default function Calendar() {
                             const s = new Date(ev.starts_at)
                             const e = new Date(ev.ends_at)
                             const evColor = userColors[ev.created_by] ?? colorForUser(ev.created_by)
+                            const by = firstNameOnly(ev.created_by_name)
                             return (
                               <button
                                 key={ev.id}
@@ -829,7 +980,7 @@ export default function Calendar() {
                                 <div className="min-w-0 flex-1">
                                   <p className="truncate text-xs font-semibold text-slate-100">{ev.title}</p>
                                   <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                                    {s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–{e.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {ev.created_by_name}
+                                    {s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–{e.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{by ? ` · ${by}` : ''}
                                   </p>
                                 </div>
                               </button>
@@ -949,7 +1100,7 @@ export default function Calendar() {
                               <div className="pl-2.5 pr-2 py-1">
                                 <p className="truncate font-semibold">{ev.title}</p>
                                 <p className="mt-0.5 truncate text-[10px] text-white/80">
-                                  {s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–{e.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {ev.created_by_name}
+                                  {s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–{e.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{firstNameOnly(ev.created_by_name) ? ` · ${firstNameOnly(ev.created_by_name)}` : ''}
                                 </p>
                               </div>
                             </button>
@@ -1057,146 +1208,253 @@ export default function Calendar() {
         )}
       </div>
 
-      {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="ui-card w-full max-w-lg">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="text-lg font-semibold text-white">
-                  {selectedEvent ? (editing ? 'Edit meeting' : 'Meeting details') : 'New meeting'}
-                </h2>
-                <p className="mt-1 text-xs text-slate-400">This will be visible to all signed-in users.</p>
-              </div>
-              <button type="button" className="ui-btn-ghost" onClick={closeModal}>
-                Close
-              </button>
-            </div>
-
-            <div className="mt-4 grid gap-3">
-              <label className="text-xs font-medium text-slate-300">
-                Title
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  disabled={Boolean(selectedEvent && !editing)}
-                  className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-                />
-              </label>
-              <label className="text-xs font-medium text-slate-300">
-                Meeting link
-                <input
-                  value={meetingLink}
-                  onChange={(e) => setMeetingLink(e.target.value)}
-                  disabled={Boolean(selectedEvent && !editing)}
-                  placeholder="https://meet.google.com/..."
-                  className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-                />
-              </label>
-              <label className="text-xs font-medium text-slate-300">
-                Description
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  disabled={Boolean(selectedEvent && !editing)}
-                  rows={3}
-                  className="mt-2 w-full resize-none rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
-                />
-              </label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-xs font-medium text-slate-300">
-                  Start
-                  <input
-                    type="datetime-local"
-                    value={startLocal}
-                    onChange={(e) => setStartLocal(e.target.value)}
-                    disabled={Boolean(selectedEvent && !editing)}
-                    className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none"
-                  />
-                </label>
-                <label className="text-xs font-medium text-slate-300">
-                  End
-                  <input
-                    type="datetime-local"
-                    value={endLocal}
-                    onChange={(e) => setEndLocal(e.target.value)}
-                    disabled={Boolean(selectedEvent && !editing)}
-                    className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none"
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-              {selectedEvent && (
-                <div className="mr-auto text-xs text-slate-400">
-                  Created by <span className="font-semibold text-slate-200">{selectedEvent.created_by_name}</span>
-                  {!editing && meetingLink.trim() && (
-                    <>
-                      {' '}
-                      ·{' '}
-                      <a
-                        href={meetingLink.trim()}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-semibold text-indigo-200 hover:text-indigo-100"
-                      >
-                        Open link
-                      </a>
-                    </>
-                  )}
-                </div>
-              )}
-              <button type="button" onClick={closeModal} className="ui-btn-ghost">
-                Cancel
-              </button>
-              {selectedEvent ? (
-                editing ? (
-                  <>
+      <Modal
+        open={createOpen}
+        onClose={closeModal}
+        eyebrow="Calendar"
+        title={selectedEvent ? (editing ? 'Edit meeting' : 'Meeting details') : 'New meeting'}
+        description="This will be visible to all signed-in users."
+      >
+        <div className="grid gap-3">
+          <label className="text-xs font-medium text-slate-300">
+            Title
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              disabled={Boolean(selectedEvent && !editing)}
+              className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+            />
+          </label>
+          <label className="text-xs font-medium text-slate-300">
+            Meeting link
+            <input
+              value={meetingLink}
+              onChange={(e) => setMeetingLink(e.target.value)}
+              disabled={Boolean(selectedEvent && !editing)}
+              placeholder="https://meet.google.com/..."
+              className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+            />
+          </label>
+          <label className="text-xs font-medium text-slate-300">
+            Description
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              disabled={Boolean(selectedEvent && !editing)}
+              rows={3}
+              className="mt-2 w-full resize-none rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
+            />
+          </label>
+          <label className="text-xs font-medium text-slate-300">
+            Related application (optional)
+            <div className="mt-2 space-y-2">
+              {relatedApplicationId && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/30 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-slate-100">
+                      {relatedApplicationLabel || 'Selected application'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">Linked</p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => {
-                        setEditing(false)
-                        setTitle(selectedEvent.title)
-                        setStartLocal(toDateTimeLocalValue(new Date(selectedEvent.starts_at)))
-                        setEndLocal(toDateTimeLocalValue(new Date(selectedEvent.ends_at)))
+                        setRelatedSearch('')
+                        setRelatedResults([])
                       }}
-                      className="ui-btn-ghost"
+                      disabled={Boolean(selectedEvent && !editing)}
+                      className="rounded-full border border-white/10 px-3 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Discard
+                      Change
                     </button>
-                    <button type="button" onClick={saveEdit} className="ui-btn-primary" disabled={!canEditSelected}>
-                      Save
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRelatedApplicationId('')
+                        setRelatedApplicationLabel('')
+                        setRelatedSearch('')
+                        setRelatedResults([])
+                      }}
+                      disabled={Boolean(selectedEvent && !editing)}
+                      className="rounded-full border border-rose-400/35 px-3 py-1 text-[11px] font-semibold text-rose-200 transition hover:border-rose-300 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Clear
                     </button>
-                  </>
+                  </div>
+                </div>
+              )}
+
+              <div className="relative">
+                <FiSearch className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-slate-500" />
+                <input
+                  value={relatedSearch}
+                  onChange={(e) => setRelatedSearch(e.target.value)}
+                  disabled={Boolean(selectedEvent && !editing)}
+                  placeholder="Search applied jobs (company, title, save name)…"
+                  className="w-full rounded-2xl border border-white/10 bg-slate-900/60 py-2.5 pl-11 pr-4 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                />
+              </div>
+
+              {relatedApplicationId ? null : (
+                relatedSearch.trim().length < 2 ? (
+                  <div className="px-1 text-[11px] text-slate-500">
+                    Type at least 2 characters to search your applied jobs.
+                  </div>
                 ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setEditing(true)}
-                      className="ui-btn-primary"
-                      disabled={!canEditSelected}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={removeSelected}
-                      className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-rose-400/30 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
-                      disabled={!canEditSelected}
-                    >
-                      Delete
-                    </button>
-                  </>
+                  <div className="max-h-28 overflow-y-auto rounded-2xl border border-white/10 bg-slate-950/30 p-1 app-scrollbar overflow-x-hidden">
+                    {relatedLoading ? (
+                      <div className="px-3 py-2 text-xs text-slate-400">Searching…</div>
+                    ) : relatedResults.length === 0 ? (
+                      <div className="px-3 py-2 text-xs text-slate-500">No matching applications.</div>
+                    ) : (
+                      relatedResults.map((row) => {
+                        const company = (row.company_name ?? '').trim() || 'Company'
+                        const titleValue = (row.job_title ?? '').trim() || 'Role'
+                        const label = `${company} · ${titleValue}`
+                        return (
+                          <button
+                            key={row.id}
+                            type="button"
+                            disabled={Boolean(selectedEvent && !editing)}
+                            onClick={() => {
+                              setRelatedApplicationId(row.id)
+                              setRelatedApplicationLabel(label)
+                              setRelatedSearch('')
+                              setRelatedResults([])
+                            }}
+                            className="flex w-full min-w-0 items-start justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs text-slate-200 transition hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50"
+                            title={label}
+                          >
+                            <div className="min-w-0 overflow-hidden">
+                              <p className="truncate font-semibold text-slate-100">{label}</p>
+                            </div>
+                            <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+                              Select
+                            </span>
+                          </button>
+                        )
+                      })
+                    )}
+                  </div>
                 )
-              ) : (
-                <button type="button" onClick={createEvent} className="ui-btn-primary">
-                  Create
-                </button>
               )}
             </div>
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-medium text-slate-300">
+              Start
+              <input
+                type="datetime-local"
+                value={startLocal}
+                onChange={(e) => setStartLocal(e.target.value)}
+                disabled={Boolean(selectedEvent && !editing)}
+                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none"
+              />
+            </label>
+            <label className="text-xs font-medium text-slate-300">
+              End
+              <input
+                type="datetime-local"
+                value={endLocal}
+                onChange={(e) => setEndLocal(e.target.value)}
+                disabled={Boolean(selectedEvent && !editing)}
+                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-sm text-slate-100 focus:border-indigo-400 focus:outline-none"
+              />
+            </label>
           </div>
         </div>
-      )}
+
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+          {selectedEvent && (
+            <div className="mr-auto text-xs text-slate-400">
+              Created by <span className="font-semibold text-slate-200">{firstNameOnly(selectedEvent.created_by_name)}</span>
+              {!editing && meetingLink.trim() && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <a
+                    href={meetingLink.trim()}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-indigo-200 hover:text-indigo-100"
+                  >
+                    Open link
+                  </a>
+                </>
+              )}
+              {!editing && relatedApplicationId.trim() && (
+                <>
+                  {' '}
+                  ·{' '}
+                  {canOpenRelatedJob ? (
+                    <Link
+                      to={`/applied-history/${relatedApplicationId.trim()}`}
+                      className="font-semibold text-indigo-200 hover:text-indigo-100"
+                    >
+                      Go to the job
+                    </Link>
+                  ) : (
+                    <span
+                      className="font-semibold text-slate-500"
+                      title="You can only open your own jobs."
+                    >
+                      Go to the job (disabled)
+                    </span>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          <button type="button" onClick={closeModal} className="ui-btn-ghost">
+            Cancel
+          </button>
+          {selectedEvent ? (
+            editing ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(false)
+                    setTitle(selectedEvent.title)
+                    setStartLocal(toDateTimeLocalValue(new Date(selectedEvent.starts_at)))
+                    setEndLocal(toDateTimeLocalValue(new Date(selectedEvent.ends_at)))
+                  }}
+                  className="ui-btn-ghost"
+                >
+                  Discard
+                </button>
+                <button type="button" onClick={saveEdit} className="ui-btn-primary" disabled={!canEditSelected}>
+                  Save
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  className="ui-btn-primary"
+                  disabled={!canEditSelected}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={removeSelected}
+                  className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-rose-400/30 bg-rose-500/15 px-4 py-2.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={!canEditSelected}
+                >
+                  Delete
+                </button>
+              </>
+            )
+          ) : (
+            <button type="button" onClick={createEvent} className="ui-btn-primary">
+              Create
+            </button>
+          )}
+        </div>
+      </Modal>
     </div>
   )
 }

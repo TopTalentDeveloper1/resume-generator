@@ -19,6 +19,9 @@ export const appliedJobsWithProfileSelect =
 export const dashboardAppliedJobsSelect =
   'id, profile_id, folder_name, status, company_name, job_title, created_at, profiles(first_name,last_name,email)' as const
 
+export const calendarAppliedJobsSelect =
+  'id, profile_id, company_name, job_title, folder_name, created_at, profiles(first_name,last_name,email)' as const
+
 export async function fetchProfileByUserId(client: Supabase, userId: string) {
   return client.from('profiles').select(profileColumns).eq('id', userId).maybeSingle()
 }
@@ -93,6 +96,21 @@ export async function fetchCalendarEvents(
     .select(calendarEventColumns)
     .gte('starts_at', opts.from)
     .lte('starts_at', opts.to)
+    .order('starts_at', { ascending: true })
+}
+
+export async function fetchCalendarEventsForApplication(client: Supabase, applicationId: string) {
+  const id = (applicationId ?? '').trim()
+  if (!id) {
+    return { data: [], error: null } as const
+  }
+  // Matches events created via our integration. Also supports legacy links that stored a path.
+  const patternId = `%ApplicationId: ${id}%`
+  const patternLegacy = `%Application: /applied-history/${id}%`
+  return client
+    .from('calendar_events')
+    .select(calendarEventColumns)
+    .or(`description.ilike.${patternId},description.ilike.${patternLegacy}`)
     .order('starts_at', { ascending: true })
 }
 
@@ -336,6 +354,42 @@ export async function fetchDashboardAppliedJobs(
       const nextDay = new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate() + 1))
       query = query.lt('created_at', nextDay.toISOString())
     }
+  }
+
+  return query
+}
+
+export async function fetchAppliedJobsForCalendarLink(
+  client: Supabase,
+  opts: {
+    profileId: string | undefined
+    isAdmin: boolean
+    search: string
+    limit: number
+  },
+) {
+  const limit = Math.max(1, Math.min(50, opts.limit))
+  const term = sanitizeSearchForOrFilter(opts.search)
+
+  let query = client
+    .from('applied_jobs')
+    .select(calendarAppliedJobsSelect)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+
+  if (!opts.isAdmin) {
+    query = query.eq('profile_id', opts.profileId ?? '')
+  }
+
+  if (term) {
+    const pattern = `%${term}%`
+    query = query.or(
+      [
+        `company_name.ilike.${pattern}`,
+        `job_title.ilike.${pattern}`,
+        `folder_name.ilike.${pattern}`,
+      ].join(','),
+    )
   }
 
   return query

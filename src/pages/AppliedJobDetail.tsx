@@ -1,12 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { FiBriefcase, FiCheck, FiCopy, FiDownload, FiExternalLink, FiFileText, FiSave, FiUser, FiX } from 'react-icons/fi'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import {
+  FiBriefcase,
+  FiCalendar,
+  FiCheck,
+  FiCopy,
+  FiDownload,
+  FiExternalLink,
+  FiFileText,
+  FiSave,
+  FiUser,
+  FiX,
+} from 'react-icons/fi'
 import { supabase } from '@/lib/supabaseClient'
-import { fetchAppliedJobDetail, updateAppliedJob } from '@/lib/supabase/repositories'
+import {
+  fetchAppliedJobDetail,
+  fetchCalendarEventsForApplication,
+  insertCalendarEvent,
+  updateAppliedJob,
+} from '@/lib/supabase/repositories'
 import { useAuth } from '@/hooks/useAuth'
 import type { AppliedJob, ApplicationStatus } from '@/types'
 import { CustomSelect } from '@/shared/ui/CustomSelect'
 import LoadingSpinner from '@/shared/ui/LoadingSpinner'
+import { Modal } from '@/shared/ui/Modal'
 import { Skeleton, SkeletonLine, SkeletonText } from '@/shared/ui/Skeleton'
 import { buildResumePdfBlob } from '@/lib/resumePdf'
 import { getResumeTheme } from '@/lib/resumeStyles'
@@ -24,6 +41,14 @@ type AppliedJobRow = AppliedJob & {
     last_name?: string | null
     email?: string | null
   } | null
+}
+
+type CalendarEventRow = {
+  id: string
+  title: string
+  starts_at: string
+  ends_at: string
+  created_by_name: string
 }
 
 const formatDate = (value?: string | null) => {
@@ -70,56 +95,62 @@ const sanitizeFilePart = (value: string, fallback: string) => {
     .slice(0, 80) || fallback
 }
 
-const normalizeUrl = (raw: string) => {
-  const value = (raw ?? '').trim()
-  if (!value) return ''
-  if (/^https?:\/\//i.test(value)) return value
-  return `https://${value}`
+const toDateTimeLocalValue = (d: Date) => {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+const parseDateTimeLocal = (value: string) => {
+  const d = new Date(value)
+  return Number.isFinite(d.getTime()) ? d : null
+}
+
+const formatDateTimeRange = (startIso: string, endIso: string) => {
+  const s = new Date(startIso)
+  const e = new Date(endIso)
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return `${startIso} – ${endIso}`
+  const day = s.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  const st = s.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const et = e.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return `${day} · ${st}–${et}`
 }
 
 export default function AppliedJobDetail() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const { profile } = useAuth()
   const [entry, setEntry] = useState<AppliedJobRow | null>(null)
   const [statusDraft, setStatusDraft] = useState<ApplicationStatus>('applied')
   const [savingStatus, setSavingStatus] = useState(false)
   const [downloadingResume, setDownloadingResume] = useState(false)
-  const [savingInterview, setSavingInterview] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const copyFeedbackTimerRef = useRef<number | null>(null)
-  const [meetingCopyStatus, setMeetingCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
-  const meetingCopyTimerRef = useRef<number | null>(null)
-  const [linkedInCopyStatus, setLinkedInCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
-  const linkedInCopyTimerRef = useRef<number | null>(null)
 
-  const [interviewDraft, setInterviewDraft] = useState({
-    meetingLink: '',
-    interviewerName: '',
-    interviewerCountry: '',
-    interviewerLinkedIn: '',
-    notes: '',
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [calendarBusy, setCalendarBusy] = useState(false)
+  const [calendarTitle, setCalendarTitle] = useState('Interview')
+  const [calendarMeetingLink, setCalendarMeetingLink] = useState('')
+  const [calendarDescription, setCalendarDescription] = useState('')
+  const [calendarStartLocal, setCalendarStartLocal] = useState(() => {
+    const d = new Date()
+    d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0)
+    return toDateTimeLocalValue(d)
+  })
+  const [calendarEndLocal, setCalendarEndLocal] = useState(() => {
+    const d = new Date()
+    d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15 + 30, 0, 0)
+    return toDateTimeLocalValue(d)
   })
 
-  const normalizedMeetingLink = useMemo(() => normalizeUrl(interviewDraft.meetingLink), [interviewDraft.meetingLink])
-  const normalizedInterviewerLinkedIn = useMemo(
-    () => normalizeUrl(interviewDraft.interviewerLinkedIn),
-    [interviewDraft.interviewerLinkedIn],
-  )
+  const [meetingsLoading, setMeetingsLoading] = useState(false)
+  const [meetings, setMeetings] = useState<CalendarEventRow[]>([])
 
   const clearCopyFeedbackTimer = useCallback(() => {
     if (copyFeedbackTimerRef.current != null) {
       window.clearTimeout(copyFeedbackTimerRef.current)
       copyFeedbackTimerRef.current = null
-    }
-    if (meetingCopyTimerRef.current != null) {
-      window.clearTimeout(meetingCopyTimerRef.current)
-      meetingCopyTimerRef.current = null
-    }
-    if (linkedInCopyTimerRef.current != null) {
-      window.clearTimeout(linkedInCopyTimerRef.current)
-      linkedInCopyTimerRef.current = null
     }
   }, [])
 
@@ -144,47 +175,66 @@ export default function AppliedJobDetail() {
     }
   }
 
-  const handleCopyMeetingLink = async (url: string) => {
-    if (!url.trim()) return
-    if (meetingCopyTimerRef.current != null) {
-      window.clearTimeout(meetingCopyTimerRef.current)
-      meetingCopyTimerRef.current = null
-    }
-    try {
-      await navigator.clipboard.writeText(url)
-      setMeetingCopyStatus('copied')
-      meetingCopyTimerRef.current = window.setTimeout(() => {
-        setMeetingCopyStatus('idle')
-        meetingCopyTimerRef.current = null
-      }, 2000)
-    } catch {
-      setMeetingCopyStatus('error')
-      meetingCopyTimerRef.current = window.setTimeout(() => {
-        setMeetingCopyStatus('idle')
-        meetingCopyTimerRef.current = null
-      }, 2000)
-    }
+  const openAddToCalendar = () => {
+    if (!entry) return
+    const company = (entry.company_name ?? '').trim()
+    const role = (entry.job_title ?? '').trim()
+    const title = [role || 'Interview', company ? `@ ${company}` : ''].filter(Boolean).join(' ')
+    setCalendarTitle(title || 'Interview')
+    setCalendarMeetingLink((entry.interview_meeting_link ?? '').trim())
+    const applicationId = id?.trim() || ''
+    const applicationLabel = [company || null, role || null].filter(Boolean).join(' · ')
+    const descLines = [
+      'From application tracker.',
+      applicationId ? `ApplicationId: ${applicationId}` : null,
+      applicationLabel ? `ApplicationLabel: ${applicationLabel}` : null,
+      role ? `Role: ${role}` : null,
+      company ? `Company: ${company}` : null,
+      entry.folder_name ? `Saved as: ${entry.folder_name}` : null,
+    ].filter(Boolean)
+    setCalendarDescription(descLines.join('\n'))
+    const d = new Date()
+    d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0)
+    const e = new Date(d)
+    e.setMinutes(e.getMinutes() + 30)
+    setCalendarStartLocal(toDateTimeLocalValue(d))
+    setCalendarEndLocal(toDateTimeLocalValue(e))
+    setCalendarOpen(true)
   }
 
-  const handleCopyLinkedInLink = async (url: string) => {
-    if (!url.trim()) return
-    if (linkedInCopyTimerRef.current != null) {
-      window.clearTimeout(linkedInCopyTimerRef.current)
-      linkedInCopyTimerRef.current = null
+  const createCalendarEvent = async () => {
+    if (!profile?.id) return
+    const s = parseDateTimeLocal(calendarStartLocal)
+    const e = parseDateTimeLocal(calendarEndLocal)
+    if (!s || !e) {
+      toast.error('Invalid start/end time.')
+      return
     }
+    if (e <= s) {
+      toast.error('End time must be after start time.')
+      return
+    }
+
+    setCalendarBusy(true)
     try {
-      await navigator.clipboard.writeText(url)
-      setLinkedInCopyStatus('copied')
-      linkedInCopyTimerRef.current = window.setTimeout(() => {
-        setLinkedInCopyStatus('idle')
-        linkedInCopyTimerRef.current = null
-      }, 2000)
-    } catch {
-      setLinkedInCopyStatus('error')
-      linkedInCopyTimerRef.current = window.setTimeout(() => {
-        setLinkedInCopyStatus('idle')
-        linkedInCopyTimerRef.current = null
-      }, 2000)
+      const { data: inserted, error: insertError } = await insertCalendarEvent(supabase, {
+        created_by: profile.id,
+        title: calendarTitle.trim() || 'Interview',
+        description: calendarDescription.trim() || null,
+        meeting_link: calendarMeetingLink.trim() || null,
+        starts_at: s.toISOString(),
+        ends_at: e.toISOString(),
+      })
+      if (insertError) throw insertError
+      toast.success('Added to calendar.')
+      setCalendarOpen(false)
+      await fetchMeetings({ silent: true })
+      navigate('/calendar', { state: { openEventId: (inserted as { id?: string } | null)?.id ?? null } })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to add to calendar.'
+      toast.error(msg)
+    } finally {
+      setCalendarBusy(false)
     }
   }
 
@@ -211,98 +261,27 @@ export default function AppliedJobDetail() {
       if (row && isSelectableApplicationStatus(row.status)) {
         setStatusDraft(row.status)
       }
-      if (row) {
-        setInterviewDraft({
-          meetingLink: row.interview_meeting_link ?? '',
-          interviewerName: row.interviewer_name ?? '',
-          interviewerCountry: row.interviewer_country ?? '',
-          interviewerLinkedIn: row.interviewer_linkedin_url ?? '',
-          notes: row.interview_notes ?? '',
-        })
-      }
     }
     setLoading(false)
   }, [id, profile?.id, profile?.role])
 
-  const hasInterviewChanges = useMemo(() => {
-    if (!entry) return false
-    return (
-      (entry.interview_meeting_link ?? '') !== interviewDraft.meetingLink ||
-      (entry.interviewer_name ?? '') !== interviewDraft.interviewerName ||
-      (entry.interviewer_country ?? '') !== interviewDraft.interviewerCountry ||
-      (entry.interviewer_linkedin_url ?? '') !== interviewDraft.interviewerLinkedIn ||
-      (entry.interview_notes ?? '') !== interviewDraft.notes
-    )
-  }, [entry, interviewDraft])
-
-  const handleSaveInterview = async () => {
-    if (!id || !entry) return
-    if (!hasInterviewChanges) return
-
-    setSavingInterview(true)
-    setError(null)
-
-    const { data, error: saveError } = await updateAppliedJob(
-      supabase,
-      id,
-      {
-        interview_meeting_link: normalizedMeetingLink || null,
-        interviewer_name: interviewDraft.interviewerName.trim() || null,
-        interviewer_country: interviewDraft.interviewerCountry.trim() || null,
-        interviewer_linkedin_url: normalizedInterviewerLinkedIn || null,
-        interview_notes: interviewDraft.notes.trim() || null,
-      },
-      { profileId: profile?.id, isAdmin: profile?.role === 'admin' },
-    )
-
-    if (saveError) {
-      setError(saveError.message)
-      toast.error(saveError.message)
-    } else if (data) {
-      const row = data as AppliedJobRow
-      setEntry(row)
-      toast.success('Interview info saved.')
+  const fetchMeetings = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = opts?.silent ?? false
+    const applicationId = id?.trim()
+    if (!applicationId) {
+      setMeetings([])
+      return
     }
-
-    setSavingInterview(false)
-  }
-
-  const handleClearInterview = async () => {
-    if (!id || !entry) return
-    setSavingInterview(true)
-    setError(null)
-
-    const { data, error: saveError } = await updateAppliedJob(
-      supabase,
-      id,
-      {
-        interview_meeting_link: null,
-        interviewer_name: null,
-        interviewer_country: null,
-        interviewer_linkedin_url: null,
-        interview_notes: null,
-      },
-      { profileId: profile?.id, isAdmin: profile?.role === 'admin' },
-    )
-
-    if (saveError) {
-      setError(saveError.message)
-      toast.error(saveError.message)
-    } else if (data) {
-      const row = data as AppliedJobRow
-      setEntry(row)
-      setInterviewDraft({
-        meetingLink: '',
-        interviewerName: '',
-        interviewerCountry: '',
-        interviewerLinkedIn: '',
-        notes: '',
-      })
-      toast.success('Interview info cleared.')
+    if (!silent) setMeetingsLoading(true)
+    const { data, error: fetchError } = await fetchCalendarEventsForApplication(supabase, applicationId)
+    if (fetchError) {
+      setMeetings([])
+      if (!silent) setMeetingsLoading(false)
+      return
     }
-
-    setSavingInterview(false)
-  }
+    setMeetings((data as CalendarEventRow[]) ?? [])
+    if (!silent) setMeetingsLoading(false)
+  }, [id])
 
   const handleDownloadResume = async () => {
     if (!entry) return
@@ -438,9 +417,10 @@ export default function AppliedJobDetail() {
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchEntry()
+      fetchMeetings()
     }, 0)
     return () => clearTimeout(timer)
-  }, [fetchEntry])
+  }, [fetchEntry, fetchMeetings])
 
   return (
     <div className="ui-page-narrow">
@@ -545,23 +525,25 @@ export default function AppliedJobDetail() {
                     options={APPLICATION_STATUS_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleSaveStatus()}
-                  disabled={savingStatus || statusDraft === entry.status}
-                  className="ui-btn-primary shrink-0 border-0"
-                >
-                  {savingStatus ? (
-                    <>
-                      <LoadingSpinner label="Saving" className="h-3 w-3 border-white/35 border-t-white" />
-                      Saving…
-                    </>
-                  ) : (
-                    <>
-                      <FiSave /> Save status
-                    </>
-                  )}
-                </button>
+                <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveStatus()}
+                    disabled={savingStatus || statusDraft === entry.status}
+                    className="ui-btn-primary border-0"
+                  >
+                    {savingStatus ? (
+                      <>
+                        <LoadingSpinner label="Saving" className="h-3 w-3 border-white/35 border-t-white" />
+                        Saving…
+                      </>
+                    ) : (
+                      <>
+                        <FiSave /> Save status
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
               {applicationStatusDescription(statusDraft) && (
                 <p className="mt-3 text-[11px] leading-relaxed text-app-fg-muted">
@@ -626,6 +608,67 @@ export default function AppliedJobDetail() {
               </div>
             </section>
 
+            <section
+              className="rounded-2xl border border-app-border-subtle bg-app-elevated/50 p-4 sm:p-5"
+              aria-label="Meetings"
+            >
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-app-fg">Meetings</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-app-fg-muted">
+                    Meetings linked to this application.
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={openAddToCalendar}
+                    className="ui-btn-ghost border-app-border-subtle py-2.5"
+                    title="Create a calendar event linked to this application"
+                  >
+                    <FiCalendar /> Add to calendar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void fetchMeetings()}
+                    disabled={meetingsLoading}
+                    className="ui-btn-ghost border-app-border-subtle py-2.5 disabled:opacity-50"
+                  >
+                    {meetingsLoading ? 'Refreshing…' : 'Refresh'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4">
+                {meetingsLoading ? (
+                  <p className="text-sm text-app-fg-muted">Loading meetings…</p>
+                ) : meetings.length === 0 ? (
+                  <p className="text-sm text-app-fg-muted">No meetings linked yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {meetings.map((m) => (
+                      <div
+                        key={m.id}
+                        className="flex flex-col gap-2 rounded-2xl border border-app-border-subtle bg-app-depth/40 p-3 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-app-fg">{m.title}</p>
+                          <p className="mt-1 text-xs text-app-fg-muted">{formatDateTimeRange(m.starts_at, m.ends_at)}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/calendar', { state: { openEventId: m.id } })}
+                          className="ui-btn-ghost border-app-border-subtle py-1.5"
+                        >
+                          Open <FiExternalLink className="shrink-0" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+
             {entry.skills && entry.skills.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {entry.skills.map((skill) => (
@@ -639,192 +682,90 @@ export default function AppliedJobDetail() {
               </div>
             )}
 
-            <section
-              className="rounded-2xl border border-app-border-subtle bg-app-elevated/50 p-4 sm:p-5"
-              aria-label="Interview information"
+            <Modal
+              open={calendarOpen}
+              onClose={() => setCalendarOpen(false)}
+              eyebrow="Calendar"
+              title="Add to calendar"
+              description="Create a meeting/event for this application."
             >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-app-fg">Interview info (optional)</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-app-fg-muted">
-                    Add meeting link, interviewer details, and notes. Click the meeting link to open your interview window.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2 sm:justify-end">
-                  <button
-                    type="button"
-                    onClick={() => void handleSaveInterview()}
-                    disabled={savingInterview || !hasInterviewChanges}
-                    className="ui-btn-primary border-0"
-                  >
-                    {savingInterview ? (
-                      <>
-                        <LoadingSpinner label="Saving" className="h-3 w-3 border-white/35 border-t-white" />
-                        Saving…
-                      </>
-                    ) : (
-                      <>
-                        <FiSave /> Save interview
-                      </>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleClearInterview()}
-                    disabled={savingInterview}
-                    className="ui-btn-ghost border-rose-400/40 text-rose-200 hover:border-rose-300"
-                    title="Clear meeting link, interviewer details, and notes"
-                  >
-                    Clear
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3">
                 <label className="block">
-                  <span className="ui-field-label mb-1.5">Meeting link</span>
+                  <span className="ui-field-label mb-1.5">Title</span>
                   <input
-                    value={interviewDraft.meetingLink}
-                    onChange={(e) => setInterviewDraft((prev) => ({ ...prev, meetingLink: e.target.value }))}
-                    placeholder="Zoom/Teams/Meet URL"
-                    className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
-                  />
-                  {normalizedMeetingLink ? (
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-                      <a
-                        href={normalizedMeetingLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 font-semibold text-app-accent-bright hover:underline"
-                      >
-                        <FiExternalLink className="text-xs" /> Open
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyMeetingLink(normalizedMeetingLink)}
-                        aria-label={
-                          meetingCopyStatus === 'copied'
-                            ? 'Copied to clipboard'
-                            : meetingCopyStatus === 'error'
-                              ? 'Copy failed, try again'
-                              : 'Copy meeting link'
-                        }
-                        title={
-                          meetingCopyStatus === 'copied'
-                            ? 'Copied'
-                            : meetingCopyStatus === 'error'
-                              ? 'Copy failed — click to try again'
-                              : 'Copy meeting link'
-                        }
-                        className={`inline-flex items-center gap-1.5 rounded-full border border-app-border-subtle bg-app-depth/40 px-2 py-1 font-semibold text-app-fg transition hover:border-app-accent/40 hover:text-app-accent-bright ${
-                          meetingCopyStatus === 'copied'
-                            ? 'border-emerald-500/45 text-emerald-200 hover:border-emerald-400/55 hover:text-emerald-100'
-                            : meetingCopyStatus === 'error'
-                              ? 'border-rose-500/45 text-rose-200 hover:border-rose-400/55 hover:text-rose-100'
-                              : ''
-                        }`}
-                      >
-                        {meetingCopyStatus === 'copied' ? (
-                          <FiCheck className="text-xs" aria-hidden />
-                        ) : meetingCopyStatus === 'error' ? (
-                          <FiX className="text-xs" aria-hidden />
-                        ) : (
-                          <FiCopy className="text-xs" aria-hidden />
-                        )}
-                        Copy
-                      </button>
-                    </div>
-                  ) : null}
-                </label>
-
-                <label className="block">
-                  <span className="ui-field-label mb-1.5">Interviewer name</span>
-                  <input
-                    value={interviewDraft.interviewerName}
-                    onChange={(e) => setInterviewDraft((prev) => ({ ...prev, interviewerName: e.target.value }))}
-                    placeholder="e.g. Alex Chen"
+                    value={calendarTitle}
+                    onChange={(e) => setCalendarTitle(e.target.value)}
                     className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
                   />
                 </label>
-
                 <label className="block">
-                  <span className="ui-field-label mb-1.5">Interviewer country</span>
+                  <span className="ui-field-label mb-1.5">Meeting link (optional)</span>
                   <input
-                    value={interviewDraft.interviewerCountry}
-                    onChange={(e) => setInterviewDraft((prev) => ({ ...prev, interviewerCountry: e.target.value }))}
-                    placeholder="e.g. United States"
+                    value={calendarMeetingLink}
+                    onChange={(e) => setCalendarMeetingLink(e.target.value)}
+                    placeholder="https://meet.google.com/…"
                     className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
                   />
                 </label>
-
                 <label className="block">
-                  <span className="ui-field-label mb-1.5">Interviewer LinkedIn</span>
-                  <input
-                    value={interviewDraft.interviewerLinkedIn}
-                    onChange={(e) => setInterviewDraft((prev) => ({ ...prev, interviewerLinkedIn: e.target.value }))}
-                    placeholder="linkedin.com/in/…"
-                    className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
-                  />
-                  {normalizedInterviewerLinkedIn ? (
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-                      <a
-                        href={normalizedInterviewerLinkedIn}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 font-semibold text-app-accent-bright hover:underline"
-                      >
-                        <FiExternalLink className="text-xs" /> Open
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyLinkedInLink(normalizedInterviewerLinkedIn)}
-                        aria-label={
-                          linkedInCopyStatus === 'copied'
-                            ? 'Copied to clipboard'
-                            : linkedInCopyStatus === 'error'
-                              ? 'Copy failed, try again'
-                              : 'Copy LinkedIn link'
-                        }
-                        title={
-                          linkedInCopyStatus === 'copied'
-                            ? 'Copied'
-                            : linkedInCopyStatus === 'error'
-                              ? 'Copy failed — click to try again'
-                              : 'Copy LinkedIn link'
-                        }
-                        className={`inline-flex items-center gap-1.5 rounded-full border border-app-border-subtle bg-app-depth/40 px-2 py-1 font-semibold text-app-fg transition hover:border-app-accent/40 hover:text-app-accent-bright ${
-                          linkedInCopyStatus === 'copied'
-                            ? 'border-emerald-500/45 text-emerald-200 hover:border-emerald-400/55 hover:text-emerald-100'
-                            : linkedInCopyStatus === 'error'
-                              ? 'border-rose-500/45 text-rose-200 hover:border-rose-400/55 hover:text-rose-100'
-                              : ''
-                        }`}
-                      >
-                        {linkedInCopyStatus === 'copied' ? (
-                          <FiCheck className="text-xs" aria-hidden />
-                        ) : linkedInCopyStatus === 'error' ? (
-                          <FiX className="text-xs" aria-hidden />
-                        ) : (
-                          <FiCopy className="text-xs" aria-hidden />
-                        )}
-                        Copy
-                      </button>
-                    </div>
-                  ) : null}
-                </label>
-
-                <label className="block sm:col-span-2">
-                  <span className="ui-field-label mb-1.5">Additional notes</span>
+                  <span className="ui-field-label mb-1.5">Description (optional)</span>
                   <textarea
-                    value={interviewDraft.notes}
-                    onChange={(e) => setInterviewDraft((prev) => ({ ...prev, notes: e.target.value }))}
-                    placeholder="Anything you want to remember before/after the interview…"
-                    rows={4}
+                    value={calendarDescription}
+                    onChange={(e) => setCalendarDescription(e.target.value)}
+                    rows={3}
                     className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
                   />
                 </label>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="ui-field-label mb-1.5">Start</span>
+                    <input
+                      type="datetime-local"
+                      value={calendarStartLocal}
+                      onChange={(e) => setCalendarStartLocal(e.target.value)}
+                      className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="ui-field-label mb-1.5">End</span>
+                    <input
+                      type="datetime-local"
+                      value={calendarEndLocal}
+                      onChange={(e) => setCalendarEndLocal(e.target.value)}
+                      className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
+                    />
+                  </label>
+                </div>
               </div>
-            </section>
+
+              <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setCalendarOpen(false)}
+                  disabled={calendarBusy}
+                  className="rounded-full border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:border-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void createCalendarEvent()}
+                  disabled={calendarBusy}
+                  className="rounded-full bg-indigo-500/80 px-4 py-2 text-xs font-semibold text-white shadow-soft transition hover:-translate-y-0.5 hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {calendarBusy ? (
+                    <span className="inline-flex items-center gap-2">
+                      <LoadingSpinner label="Creating" className="border-slate-200/40 border-t-slate-200" />
+                      Creating…
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2">
+                      <FiCalendar /> Add
+                    </span>
+                  )}
+                </button>
+              </div>
+            </Modal>
 
             <div className="min-w-0 overflow-hidden rounded-2xl border border-app-border-subtle bg-app-elevated/50 p-4 text-sm text-app-fg-muted sm:p-5">
               <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
