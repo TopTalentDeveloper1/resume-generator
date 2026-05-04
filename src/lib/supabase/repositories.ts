@@ -227,6 +227,10 @@ export async function fetchAppliedJobsPage(
     createdTo?: string | null
   },
 ) {
+  if (!opts.isAdmin && !opts.profileId) {
+    return { data: [], error: null, count: 0 } as const
+  }
+
   const term = sanitizeSearchForOrFilter(opts.search)
 
   let profileIdsMatchingSearch: string[] = []
@@ -258,7 +262,6 @@ export async function fetchAppliedJobsPage(
     .from('applied_jobs')
     .select(appliedJobsWithProfileSelect, { count: 'exact' })
     .order('created_at', { ascending: false })
-    .range(opts.from, opts.to)
 
   if (!opts.isAdmin) {
     query = query.eq('profile_id', opts.profileId ?? '')
@@ -315,6 +318,10 @@ export async function fetchAppliedJobsPage(
     }
     query = query.or(filters.join(','))
   }
+
+  const safeFrom = Number.isFinite(opts.from) ? Math.max(0, Math.floor(opts.from)) : 0
+  const safeTo = Number.isFinite(opts.to) ? Math.max(safeFrom, Math.floor(opts.to)) : safeFrom
+  query = query.range(safeFrom, safeTo)
 
   return query
 }

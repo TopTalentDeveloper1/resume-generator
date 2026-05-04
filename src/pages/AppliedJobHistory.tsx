@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FiCalendar, FiExternalLink, FiFileText, FiFilter, FiSearch, FiTrash2, FiUser } from 'react-icons/fi'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabaseClient'
@@ -50,6 +50,7 @@ export default function AppliedJobHistory() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [totalCount, setTotalCount] = useState(0)
+  const requestSeq = useRef(0)
 
   const statusSelectOptions = useMemo(
     () => [
@@ -65,6 +66,7 @@ export default function AppliedJobHistory() {
   )
 
   const fetchEntries = useCallback(async () => {
+    const seq = ++requestSeq.current
     setLoading(true)
     const from = (page - 1) * pageSize
     const to = from + pageSize - 1
@@ -79,16 +81,16 @@ export default function AppliedJobHistory() {
       createdFrom: createdFrom.trim() || null,
       createdTo: createdTo.trim() || null,
     })
+    if (seq !== requestSeq.current) return
     if (fetchError) {
       toast.error(fetchError.message)
       setEntries([])
+      setTotalCount(0)
     } else {
       const nextTotalPages = Math.max(1, Math.ceil((count ?? 0) / pageSize))
       if (page > nextTotalPages) {
         setPage(nextTotalPages)
-        setEntries([])
         setTotalCount(count ?? 0)
-        setLoading(false)
         return
       }
       setEntries((data as AppliedJobRow[]) ?? [])
@@ -109,6 +111,7 @@ export default function AppliedJobHistory() {
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(event.target.value)
     setPage(1)
+    setTotalCount(0)
   }
 
   const handlePageSizeChange = (value: string) => {
@@ -116,11 +119,13 @@ export default function AppliedJobHistory() {
     if (!Number.isFinite(next) || next <= 0) return
     setPageSize(next)
     setPage(1)
+    setTotalCount(0)
   }
 
   const handleStatusFilterChange = (value: string) => {
     setStatusFilter(value)
     setPage(1)
+    setTotalCount(0)
   }
 
   const handleDeleteEntry = async (entry: AppliedJobRow) => {
@@ -141,6 +146,12 @@ export default function AppliedJobHistory() {
       return
     }
     toast.success('Deleted.')
+    // If we deleted the last row on a page, step back a page to avoid PostgREST 416 range errors.
+    if (page > 1 && entries.length === 1) {
+      setPage((prev) => Math.max(1, prev - 1))
+      setDeleteBusyId(null)
+      return
+    }
     await fetchEntries()
     setDeleteBusyId(null)
   }
@@ -223,6 +234,7 @@ export default function AppliedJobHistory() {
                 onChange={(event) => {
                   setCreatedFrom(event.target.value)
                   setPage(1)
+                  setTotalCount(0)
                 }}
                 className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
               />
@@ -238,6 +250,7 @@ export default function AppliedJobHistory() {
                 onChange={(event) => {
                   setCreatedTo(event.target.value)
                   setPage(1)
+                  setTotalCount(0)
                 }}
                 min={createdFrom || undefined}
                 className="ui-input-wrap w-full px-3 py-2.5 text-sm text-app-fg"
@@ -431,7 +444,7 @@ export default function AppliedJobHistory() {
                     <button
                       type="button"
                       onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-                      disabled={page === 1}
+                      disabled={loading || page === 1}
                       className="ui-btn-ghost disabled:pointer-events-none disabled:opacity-40"
                     >
                       Previous
@@ -442,7 +455,7 @@ export default function AppliedJobHistory() {
                     <button
                       type="button"
                       onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
-                      disabled={page >= totalPages}
+                      disabled={loading || page >= totalPages}
                       className="ui-btn-ghost disabled:pointer-events-none disabled:opacity-40"
                     >
                       Next
