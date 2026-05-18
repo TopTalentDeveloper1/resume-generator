@@ -76,24 +76,24 @@ export function applicationStatusDescription(status: ApplicationStatus | string)
   return APPLICATION_STATUS_OPTIONS.find((o) => o.id === status)?.description
 }
 
-/** Tailwind classes for status pills (dark UI). */
+/** Tailwind classes for status pills — theme-aware via global CSS overrides in index.css */
 const STATUS_PILL_CLASSES: Record<ApplicationStatus | 'interviewing', string> = {
-  applied: 'border-sky-500/35 bg-sky-950/55 text-sky-100 ring-1 ring-sky-500/15',
-  screening: 'border-cyan-500/35 bg-cyan-950/50 text-cyan-100 ring-1 ring-cyan-500/15',
-  intro_call: 'border-blue-500/35 bg-blue-950/50 text-blue-100 ring-1 ring-blue-500/15',
-  take_home: 'border-violet-500/35 bg-violet-950/50 text-violet-100 ring-1 ring-violet-500/15',
-  assessment: 'border-purple-500/35 bg-purple-950/50 text-purple-100 ring-1 ring-purple-500/15',
-  technical: 'border-indigo-500/40 bg-indigo-950/55 text-indigo-100 ring-1 ring-indigo-400/20',
-  behavioral: 'border-teal-500/35 bg-teal-950/50 text-teal-100 ring-1 ring-teal-500/15',
-  final_round: 'border-amber-500/40 bg-amber-950/45 text-amber-100 ring-1 ring-amber-500/20',
-  offer: 'border-emerald-500/40 bg-emerald-950/50 text-emerald-100 ring-1 ring-emerald-400/25',
-  rejected: 'border-rose-500/35 bg-rose-950/45 text-rose-100 ring-1 ring-rose-500/15',
-  failed: 'border-red-500/45 bg-red-950/50 text-red-100 ring-1 ring-red-500/20',
-  withdrawn: 'border-slate-500/35 bg-slate-900/80 text-slate-300 ring-1 ring-white/5',
-  interviewing: 'border-slate-500/30 bg-slate-800/70 text-slate-200 ring-1 ring-white/10',
+  applied:      'border-sky-500/35     bg-sky-950/55     text-sky-100     ring-1 ring-sky-500/15',
+  screening:    'border-cyan-500/35    bg-cyan-950/50    text-cyan-100    ring-1 ring-cyan-500/15',
+  intro_call:   'border-blue-500/35    bg-blue-950/50    text-blue-100    ring-1 ring-blue-500/15',
+  take_home:    'border-violet-500/35  bg-violet-950/50  text-violet-100  ring-1 ring-violet-500/15',
+  assessment:   'border-purple-500/35  bg-purple-950/50  text-purple-100  ring-1 ring-purple-500/15',
+  technical:    'border-indigo-500/40  bg-indigo-950/55  text-indigo-100  ring-1 ring-indigo-400/20',
+  behavioral:   'border-teal-500/35    bg-teal-950/50    text-teal-100    ring-1 ring-teal-500/15',
+  final_round:  'border-amber-500/40   bg-amber-950/45   text-amber-100   ring-1 ring-amber-500/20',
+  offer:        'border-emerald-500/40 bg-emerald-950/50 text-emerald-100 ring-1 ring-emerald-400/25',
+  rejected:     'border-rose-500/35    bg-rose-950/45    text-rose-100    ring-1 ring-rose-500/15',
+  failed:       'border-red-500/45     bg-red-950/50     text-red-100     ring-1 ring-red-500/20',
+  withdrawn:    'border-slate-500/35   bg-slate-900/80   text-slate-300   ring-1 ring-slate-400/15',
+  interviewing: 'border-slate-500/30   bg-slate-800/70   text-slate-300   ring-1 ring-slate-400/10',
 }
 
 export function applicationStatusPillClass(status: ApplicationStatus | string): string {
   const key = status as ApplicationStatus | 'interviewing'
-  return STATUS_PILL_CLASSES[key] ?? 'border-white/10 bg-white/5 text-slate-200 ring-1 ring-white/5'
+  return STATUS_PILL_CLASSES[key] ?? 'border-app-border bg-app-elevated text-app-fg-muted ring-1 ring-app-border/50'
 }

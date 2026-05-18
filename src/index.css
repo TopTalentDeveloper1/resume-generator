@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "./shared/styles/design-tokens.css";
 
+/* Enable dark: prefix with .dark class on <html> (set by ThemeContext) */
+@custom-variant dark (&:where(.dark, .dark *));
+
 * {
   scrollbar-color: rgba(129, 140, 176, 0.42) rgba(14, 22, 40, 0.85);
   scrollbar-width: thin;
@@ -103,4 +106,254 @@ html[data-app-scroll='1'] .app-chrome--footer {
   html[data-app-scroll='1'] .app-chrome--footer {
     background-color: rgb(14 22 40 / 0.28) !important;
   }
+}
+
+/* Light mode: scrollbar */
+html.light * {
+  scrollbar-color: rgba(99, 102, 241, 0.3) rgba(220, 225, 255, 0.5);
+}
+
+html.light *::-webkit-scrollbar-track {
+  background: rgba(220, 225, 255, 0.5);
+}
+
+html.light *::-webkit-scrollbar-thumb {
+  background: rgba(99, 102, 241, 0.28);
+  border-color: rgba(220, 225, 255, 0.5);
+}
+
+html.light *::-webkit-scrollbar-thumb:hover {
+  background: rgba(67, 56, 202, 0.4);
+}
+
+/* Light mode: nav + footer chrome border and glass fill */
+html.light .app-chrome--nav,
+html.light .app-chrome--footer {
+  border-color: rgba(99, 102, 241, 0.12) !important;
+  background-color: rgba(255, 255, 255, 0.82) !important;
+}
+
+html.light[data-app-scroll='1'] .app-chrome--nav,
+html.light[data-app-scroll='1'] .app-chrome--footer {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+}
+
+@supports (backdrop-filter: blur(12px)) {
+  html.light[data-app-scroll='1'] .app-chrome--nav,
+  html.light[data-app-scroll='1'] .app-chrome--footer {
+    background-color: rgba(255, 255, 255, 0.88) !important;
+  }
+}
+
+/* ============================================================
+ * LIGHT MODE — Global overrides for hardcoded dark patterns
+ * Handles pages/components using raw Tailwind dark utilities
+ * instead of app-* design tokens.
+ * ============================================================ */
+
+/* --- Borders & rings --- */
+html.light .border-white\/10,
+html.light .border-white\/\[0\.08\],
+html.light .border-white\/\[0\.06\] {
+  border-color: var(--color-app-border) !important;
+}
+
+html.light .ring-white\/5,
+html.light .ring-white\/10 {
+  --tw-ring-color: var(--color-app-border) !important;
+}
+
+/* --- Backgrounds --- */
+html.light .bg-slate-900\/50,
+html.light .bg-slate-900\/60,
+html.light .bg-slate-900\/80 {
+  background-color: var(--color-app-elevated) !important;
+}
+
+html.light .bg-slate-950\/20,
+html.light .bg-slate-950\/25,
+html.light .bg-slate-950\/30,
+html.light .bg-slate-950\/35,
+html.light .bg-slate-950\/40 {
+  background-color: color-mix(in srgb, var(--color-app-elevated) 70%, transparent) !important;
+}
+
+html.light .bg-slate-950\/50,
+html.light .bg-slate-950\/55,
+html.light .bg-slate-950\/60,
+html.light .bg-slate-950\/70 {
+  background-color: var(--color-app-elevated) !important;
+}
+
+html.light .bg-slate-950\/95 {
+  background-color: var(--color-app-surface) !important;
+}
+
+html.light .bg-white\/5,
+html.light .bg-white\/\[0\.05\] {
+  background-color: rgba(0, 0, 0, 0.025) !important;
+}
+
+html.light .bg-white\/10 {
+  background-color: rgba(0, 0, 0, 0.04) !important;
+}
+
+/* --- Text --- */
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: var(--color-app-fg) !important;
+}
+
+html.light .text-slate-300,
+html.light .text-slate-400,
+html.light .text-slate-500 {
+  color: var(--color-app-fg-muted) !important;
+}
+
+/* --- Hover states --- */
+html.light .hover\:bg-white\/5:hover {
+  background-color: rgba(0, 0, 0, 0.04) !important;
+}
+
+html.light .hover\:bg-white\/\[0\.05\]:hover {
+  background-color: rgba(0, 0, 0, 0.04) !important;
+}
+
+/* --- Focus/active --- */
+html.light .focus\:border-indigo-400:focus,
+html.light .focus-within\:border-indigo-400:focus-within {
+  border-color: var(--color-app-accent) !important;
+}
+
+/* --- Smooth transitions on all themed elements --- */
+.ui-card,
+.ui-toolbar,
+.ui-input-wrap,
+.ui-table-row,
+input, textarea, select {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* ============================================================
+ * LIGHT MODE — Status pill semantic color overrides
+ * Maps dark status-pill shades to light pastel equivalents.
+ * ============================================================ */
+html.light .bg-sky-950\/55     { background-color: rgb(240 249 255 / 0.85) !important; }
+html.light .text-sky-100       { color: #0369a1 !important; }
+html.light .border-sky-500\/35 { border-color: rgb(125 211 252 / 0.55) !important; }
+html.light .ring-sky-500\/15   { --tw-ring-color: rgb(125 211 252 / 0.3) !important; }
+
+html.light .bg-cyan-950\/50     { background-color: rgb(236 254 255 / 0.85) !important; }
+html.light .text-cyan-100       { color: #0e7490 !important; }
+html.light .border-cyan-500\/35 { border-color: rgb(103 232 249 / 0.5) !important; }
+
+html.light .bg-blue-950\/50     { background-color: rgb(239 246 255 / 0.85) !important; }
+html.light .text-blue-100       { color: #1d4ed8 !important; }
+html.light .border-blue-500\/35 { border-color: rgb(147 197 253 / 0.55) !important; }
+
+html.light .bg-violet-950\/50     { background-color: rgb(245 243 255 / 0.85) !important; }
+html.light .text-violet-100       { color: #6d28d9 !important; }
+html.light .border-violet-500\/35 { border-color: rgb(196 181 253 / 0.55) !important; }
+
+html.light .bg-purple-950\/50     { background-color: rgb(250 245 255 / 0.85) !important; }
+html.light .text-purple-100       { color: #7c3aed !important; }
+html.light .border-purple-500\/35 { border-color: rgb(216 180 254 / 0.55) !important; }
+
+html.light .bg-indigo-950\/55     { background-color: rgb(238 242 255 / 0.85) !important; }
+html.light .text-indigo-100       { color: #3730a3 !important; }
+html.light .border-indigo-500\/40 { border-color: rgb(165 180 252 / 0.55) !important; }
+
+html.light .bg-teal-950\/50     { background-color: rgb(240 253 250 / 0.85) !important; }
+html.light .text-teal-100       { color: #0f766e !important; }
+html.light .border-teal-500\/35 { border-color: rgb(94 234 212 / 0.5) !important; }
+
+html.light .bg-amber-950\/45     { background-color: rgb(255 251 235 / 0.85) !important; }
+html.light .text-amber-100       { color: #92400e !important; }
+html.light .border-amber-500\/40 { border-color: rgb(252 211 77 / 0.55) !important; }
+
+html.light .bg-emerald-950\/50     { background-color: rgb(236 253 245 / 0.85) !important; }
+html.light .text-emerald-100       { color: #065f46 !important; }
+html.light .border-emerald-500\/40 { border-color: rgb(110 231 183 / 0.55) !important; }
+
+html.light .bg-rose-950\/45     { background-color: rgb(255 241 242 / 0.85) !important; }
+html.light .text-rose-100       { color: #9f1239 !important; }
+html.light .border-rose-500\/35 { border-color: rgb(253 164 175 / 0.55) !important; }
+
+html.light .bg-red-950\/50     { background-color: rgb(255 241 242 / 0.85) !important; }
+html.light .text-red-100       { color: #991b1b !important; }
+html.light .border-red-500\/45 { border-color: rgb(252 165 165 / 0.55) !important; }
+
+html.light .bg-slate-800\/70   { background-color: rgb(241 245 249 / 0.8) !important; }
+html.light .border-slate-500\/35,
+html.light .border-slate-500\/30 { border-color: rgb(148 163 184 / 0.5) !important; }
+
+/* ============================================================
+ * LIGHT MODE — Additional targeted fixes
+ * ============================================================ */
+
+/* bg-slate-900 without opacity — work mode button, custom checkboxes */
+html.light .bg-slate-900 {
+  background-color: var(--color-app-surface) !important;
+}
+
+/* border-white/20 — custom checkboxes in admin */
+html.light .border-white\/20 {
+  border-color: var(--color-app-border) !important;
+}
+
+/* Custom checkboxes: restore visible border + white bg in light mode */
+html.light input[type="checkbox"].appearance-none {
+  background-color: #fff !important;
+  border-color: var(--color-app-border) !important;
+}
+html.light input[type="checkbox"].appearance-none:checked {
+  background-color: #4f46e5 !important;
+  border-color: #4f46e5 !important;
+}
+html.light input[type="checkbox"].appearance-none:hover:not(:disabled) {
+  border-color: var(--color-app-accent) !important;
+}
+
+/* Status badge text — light colors invisible on light backgrounds */
+html.light .text-emerald-200 { color: #065f46 !important; }
+html.light .text-amber-200   { color: #92400e !important; }
+html.light .text-indigo-200  { color: #3730a3 !important; }
+html.light .text-sky-200     { color: #0369a1 !important; }
+html.light .text-cyan-200    { color: #0e7490 !important; }
+html.light .text-rose-200    { color: #9f1239 !important; }
+html.light .text-red-200     { color: #991b1b !important; }
+html.light .text-violet-200  { color: #6d28d9 !important; }
+html.light .text-teal-200    { color: #0f766e !important; }
+
+/* text-white in table rows — invisible on light bg */
+html.light .ui-table-row .text-white,
+html.light .ui-table .text-white {
+  color: var(--color-app-fg) !important;
+}
+
+/* Indigo-300 icon in admin user list */
+html.light .text-indigo-300 {
+  color: var(--color-app-accent) !important;
+}
+
+/* Disabled inputs — keep readable on light bg */
+html.light input:disabled,
+html.light input[readonly] {
+  background-color: var(--color-app-depth) !important;
+  color: var(--color-app-fg-muted) !important;
+  opacity: 1 !important;
+}
+
+/* Active toggle buttons using bg-white/10 (calendar Week/Month switcher) */
+html.light .bg-white\/10 {
+  background-color: var(--color-app-accent) !important;
+}
+html.light .bg-white\/10.text-white,
+html.light .bg-white\/10 {
+  color: #fff !important;
+}
+
+/* placeholder text in dark inputs */
+html.light .placeholder\:text-slate-500::placeholder {
+  color: var(--color-app-fg-muted) !important;
 }

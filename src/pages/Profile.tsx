@@ -732,9 +732,6 @@ function ProfileFormCard({
       <div className="mb-6">
         <p className="text-xs font-semibold text-indigo-300">Profile</p>
         <h1 className="text-2xl font-semibold text-white">Update your information</h1>
-        <p className="mt-2 text-xs text-slate-400">
-          Keep your contact and company details ready for resume generation.
-        </p>
       </div>
       <form onSubmit={handleSubmit} className="grid gap-5 lg:grid-cols-2">
         <section ref={personalSectionRef} className="ui-card lg:col-span-2">
@@ -867,9 +864,6 @@ function ProfileFormCard({
                   <div>
                     <p className="text-xs font-semibold text-slate-200">
                       Company {activeCompanyIndex + 1} of {companyForms.length}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Use the arrows to switch between company entries.
                     </p>
                   </div>
                   <button
@@ -1075,9 +1069,6 @@ function ProfileFormCard({
                   <div>
                     <p className="text-xs font-semibold text-slate-200">
                       Education {activeEducationIndex + 1} of {educationForms.length}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      Use the arrows to switch between education entries.
                     </p>
                   </div>
                   <button

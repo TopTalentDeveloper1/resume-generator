@@ -1973,16 +1973,14 @@ export default function ResumeBuilder() {
           </Link>
         </div>
         <p className="mt-3 text-sm leading-relaxed text-app-fg-muted">
-          Download saves <strong className="text-app-fg">resume.docx</strong>,{' '}
-          <strong className="text-app-fg">resume.pdf</strong>, and <strong className="text-app-fg">coverletter.txt</strong>{' '}
-          into a subfolder.
+          Downloads resume and cover letter to a local folder.
         </p>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_1fr]">
         <section className="ui-card lg:col-span-2">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-white">Generation notes</h2>
+            <h2 className="text-base font-semibold text-white">Job description</h2>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -2057,7 +2055,7 @@ export default function ResumeBuilder() {
                       }
                     }
                   }}
-                  placeholder="e.g. Acme Corp"
+                  placeholder="Company name"
                   className="w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
                 />
                 {companySuggestOpen && filteredCompanySuggestions.length > 0 && (

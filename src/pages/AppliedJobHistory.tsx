@@ -198,9 +198,6 @@ export default function AppliedJobHistory() {
       <header className="mb-6 sm:mb-8">
         <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Applied job history</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg sm:text-3xl">Applications tracker</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-app-fg-muted">
-          Review saved applications by save name, company, job description, and (for admins) applicant profile.
-        </p>
       </header>
 
       <section className="ui-toolbar" aria-label="Search and filter applications">
@@ -216,7 +213,7 @@ export default function AppliedJobHistory() {
                 id="applied-tracker-search"
                 value={search}
                 onChange={handleSearchChange}
-                placeholder="Save name, company, job title, description, or user…"
+                placeholder="Search…"
                 autoComplete="off"
                 className="min-w-0 flex-1 bg-transparent text-sm text-app-fg placeholder:text-app-fg-muted/70 focus:outline-none"
               />

@@ -53,7 +53,7 @@ export function Modal({
     if (!open) return null
     return (
       <div
-        className="fixed inset-0 z-50 flex min-h-[100dvh] items-center justify-center bg-slate-950/70 px-4 py-6 backdrop-blur-sm"
+        className="fixed inset-0 z-50 flex min-h-[100dvh] items-center justify-center bg-app-canvas/80 px-4 py-6 backdrop-blur-sm"
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel ?? title}
@@ -65,7 +65,7 @@ export function Modal({
           onClick={onClose}
         />
         <div
-          className={`relative w-full ${SIZE_CLASS[size]} max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-3xl border border-white/10 bg-slate-950/95 p-5 shadow-[0_28px_80px_-48px_rgba(0,0,0,0.95)] app-scrollbar`}
+          className={`relative w-full ${SIZE_CLASS[size]} max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-3xl border border-app-border bg-app-surface p-5 shadow-app-card app-scrollbar`}
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -78,7 +78,7 @@ export function Modal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full border border-white/10 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-indigo-400"
+              className="shrink-0 rounded-full border border-app-border px-3 py-1.5 text-xs font-semibold text-app-fg-muted transition hover:border-app-accent/50 hover:text-app-fg"
             >
               Close
             </button>

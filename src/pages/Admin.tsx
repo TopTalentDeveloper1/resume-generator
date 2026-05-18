@@ -176,7 +176,7 @@ export default function Admin() {
           profiles.find((p) => p.id === confirmModal.profileId),
         )}.`
       : confirmModal.kind === 'delete'
-        ? 'This permanently deletes profile rows and cascades related data (companies, education, applied jobs). Auth users must be removed separately.'
+        ? 'Deletes the profile and all related data. This cannot be undone.'
         : ''
 
   return (
@@ -248,9 +248,6 @@ export default function Admin() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-app-accent-bright/90">Admin</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg">User management</h1>
-          <p className="mt-2 max-w-2xl text-sm text-app-fg-muted">
-            Approve, disapprove, or remove users. Deleting removes the profile and cascades related data.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button

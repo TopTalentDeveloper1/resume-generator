@@ -252,9 +252,6 @@ export default function Home() {
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-app-fg sm:text-3xl">
               Welcome{profile?.first_name ? `, ${profile.first_name}` : ''}.
             </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-app-fg-muted">
-              Track applications, statuses, and recent activity in one place.
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-slate-950/40 px-3 py-1.5 text-xs font-semibold text-slate-200">

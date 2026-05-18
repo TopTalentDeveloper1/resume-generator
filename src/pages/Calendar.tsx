@@ -751,7 +751,7 @@ export default function Calendar() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search meetings"
+                placeholder="Search…"
                 className="w-full rounded-full border border-white/10 bg-slate-900/50 py-2 pl-9 pr-4 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none"
               />
             </div>
@@ -816,9 +816,6 @@ export default function Calendar() {
 
           <div className="mt-5 rounded-2xl border border-white/10 bg-slate-950/35 p-3">
             <p className="text-xs font-semibold text-slate-200">Shared availability</p>
-            <p className="mt-1 text-[11px] text-slate-500">
-              Everyone can see meetings to avoid overlap.
-            </p>
             <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-400">
               <FiClock className="text-xs" /> {viewMode === 'month' ? 'Month view' : 'Week view'}
             </div>
@@ -826,7 +823,6 @@ export default function Calendar() {
 
           <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950/25 p-3">
             <p className="text-xs font-semibold text-slate-200">People</p>
-            <p className="mt-1 text-[11px] text-slate-500">Toggle calendars + choose label colors.</p>
             <div className="mt-3 space-y-2">
               {directoryUsers.length === 0 ? (
                 <p className="text-xs text-slate-500">No users loaded.</p>
@@ -1213,7 +1209,6 @@ export default function Calendar() {
         onClose={closeModal}
         eyebrow="Calendar"
         title={selectedEvent ? (editing ? 'Edit meeting' : 'Meeting details') : 'New meeting'}
-        description="This will be visible to all signed-in users."
       >
         <div className="grid gap-3">
           <label className="text-xs font-medium text-slate-300">
@@ -1291,7 +1286,7 @@ export default function Calendar() {
                   value={relatedSearch}
                   onChange={(e) => setRelatedSearch(e.target.value)}
                   disabled={Boolean(selectedEvent && !editing)}
-                  placeholder="Search applied jobs (company, title, save name)…"
+                  placeholder="Search jobs…"
                   className="w-full rounded-2xl border border-white/10 bg-slate-900/60 py-2.5 pl-11 pr-4 text-sm text-slate-100 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </div>
@@ -1299,7 +1294,7 @@ export default function Calendar() {
               {relatedApplicationId ? null : (
                 relatedSearch.trim().length < 2 ? (
                   <div className="px-1 text-[11px] text-slate-500">
-                    Type at least 2 characters to search your applied jobs.
+                    Type 2+ characters to search.
                   </div>
                 ) : (
                   <div className="max-h-28 overflow-y-auto rounded-2xl border border-white/10 bg-slate-950/30 p-1 app-scrollbar overflow-x-hidden">

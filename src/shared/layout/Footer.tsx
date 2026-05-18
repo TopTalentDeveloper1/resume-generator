@@ -37,7 +37,7 @@ export default function Footer() {
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 text-app-fg-muted transition hover:text-app-accent-bright"
         >
-          <SiTelegram className="shrink-0 text-sky-400/90" aria-hidden />
+          <SiTelegram className="shrink-0 text-app-accent/80" aria-hidden />
           <span className="break-all">@{TELEGRAM_HANDLE}</span>
         </a>
       </div>
