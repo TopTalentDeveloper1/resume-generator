@@ -446,6 +446,7 @@ export default function ResumeBuilder() {
   const [companyName, setCompanyName] = useState('')
   const [jobTitle, setJobTitle] = useState('')
   const [isGenerating, setIsGenerating] = useState(false)
+  const [generatingTokens, setGeneratingTokens] = useState(0)
   const [isSaving, setIsSaving] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
   const lastSavedAppliedJobFingerprintRef = useRef<string | null>(null)
@@ -968,6 +969,7 @@ export default function ResumeBuilder() {
     }
 
     setIsGenerating(true)
+    setGeneratingTokens(0)
 
     const apiKey = import.meta.env.VITE_OPENAI_API_KEY as string | undefined
     if (!apiKey) {
@@ -1025,6 +1027,9 @@ export default function ResumeBuilder() {
         body: JSON.stringify({
           model,
           temperature: 0.4,
+          max_tokens: 3500,
+          response_format: { type: 'json_object' },
+          stream: true,
           messages: [
             {
               role: 'system',
@@ -1038,21 +1043,44 @@ export default function ResumeBuilder() {
         }),
       })
 
-      const data = await response.json().catch(() => null)
       if (!response.ok) {
-        const message = data?.error?.message ?? `OpenAI request failed (${response.status}).`
+        const errData = await response.json().catch(() => null)
+        const message = errData?.error?.message ?? `OpenAI request failed (${response.status}).`
         throw new Error(message)
       }
 
-      const content = data?.choices?.[0]?.message?.content ?? '{}'
-      const sanitizedContent = content
-        .replace(/^```json\s*/i, '')
-        .replace(/^```\s*/i, '')
-        .replace(/```\s*$/i, '')
-        .trim()
-      const parsed = JSON.parse(sanitizedContent)
+      if (!response.body) throw new Error('No response body from OpenAI.')
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let fullContent = ''
+      let tokenCount = 0
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        const chunk = decoder.decode(value, { stream: true })
+        for (const line of chunk.split('\n')) {
+          if (!line.startsWith('data: ')) continue
+          const data = line.slice(6).trim()
+          if (data === '[DONE]') continue
+          try {
+            const event = JSON.parse(data)
+            const delta = event.choices?.[0]?.delta?.content
+            if (delta) {
+              fullContent += delta
+              tokenCount++
+              if (tokenCount % 20 === 0) setGeneratingTokens(tokenCount)
+            }
+          } catch {
+            // ignore malformed SSE lines
+          }
+        }
+      }
+      setGeneratingTokens(tokenCount)
+
+      const parsed = JSON.parse(fullContent || '{}')
       if (import.meta.env.DEV) {
-        // Helpful for debugging prompt/response shape locally.
         console.log('[ResumeBuilder] OpenAI JSON response', parsed)
       }
 
@@ -1965,7 +1993,7 @@ export default function ResumeBuilder() {
                 {isGenerating ? (
                   <>
                     <LoadingSpinner label="Generating" />
-                    Generating...
+                    {generatingTokens > 0 ? `Generating… (${generatingTokens.toLocaleString()} tokens)` : 'Generating…'}
                   </>
                 ) : (
                   <>
