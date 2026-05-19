@@ -461,6 +461,8 @@ export default function ResumeBuilder() {
   // skillInput removed: technical skills now uses bullet-style “+ Add skill line”
   const [downloadHandle, setDownloadHandle] = useState<FileSystemDirectoryHandle | null>(null)
   const [downloadHandleName, setDownloadHandleName] = useState<string | null>(null)
+  // File System Access API is only available in Chrome/Edge — detect once at mount
+  const isFsApiSupported = typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function'
   const [resumeJobType, setResumeJobType] = useState<ResumeJobTypeId>('default')
   const [customPromptInstructions, setCustomPromptInstructions] = useState('')
   const isCustomPromptEnabled = resumeJobType === 'custom'
@@ -535,7 +537,7 @@ export default function ResumeBuilder() {
     currentAppliedJobFingerprint === lastSavedAppliedJobFingerprintRef.current
 
   const canDownloadResume =
-    Boolean(downloadHandle) &&
+    (isFsApiSupported ? Boolean(downloadHandle) : true) &&
     hasResumeContent &&
     !isSaving &&
     !isGenerating &&
@@ -1055,12 +1057,19 @@ export default function ResumeBuilder() {
       const decoder = new TextDecoder()
       let fullContent = ''
       let tokenCount = 0
+      let buffer = '' // accumulates across chunk boundaries
 
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
-        const chunk = decoder.decode(value, { stream: true })
-        for (const line of chunk.split('\n')) {
+
+        // Append decoded bytes to buffer before splitting — SSE lines can
+        // be split across TCP chunks, so we must only process complete lines.
+        buffer += decoder.decode(value, { stream: true })
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? '' // last element may be incomplete — hold it
+
+        for (const line of lines) {
           if (!line.startsWith('data: ')) continue
           const data = line.slice(6).trim()
           if (data === '[DONE]') continue
@@ -1152,77 +1161,50 @@ export default function ResumeBuilder() {
           return 'mid'
         }
 
-        // helper: desired bullet count range by seniority
+        // helper: desired bullet count range by seniority (minimum 4 for all roles)
         const targetRangeFor = (seniority: string) => {
           switch (seniority) {
             case 'junior':
-              return [3, 5]
-            case 'senior':
-              return [5, 7]
-            default:
               return [4, 6]
+            case 'senior':
+              return [6, 8]
+            default:
+              return [5, 7]
           }
         }
 
-        // helper: split a long bullet into sentence-like parts to create more bullets
-        const splitIntoFragments = (text: string) =>
-          (text ?? '')
-            .split(/(?<=[.!?;])\s+/)
-            .map((s) => s.replace(/[\s\n]+/g, ' ').trim())
-            .filter(Boolean)
-
-        // helper: expand or trim bullets to match desired counts without inventing new claims
-        const normalizeCount = (bullets: string[], title?: string) => {
-          const seniority = inferSeniority(title)
-          const [minCount, maxCount] = targetRangeFor(seniority)
-
-          // sanitize bullets
+        // Clean bullets returned by the AI — remove fragments before they reach the UI.
+        // Fragments are produced when the model splits compound sentences ("Built and deployed X")
+        // into separate array entries ("Built", "deployed X", "user experience.").
+        // Three reliable signals identify a fragment:
+        //   1. Starts with a lowercase letter — it is a sentence continuation, not a new bullet
+        //   2. Under 6 words — single words or short phrases with no real content
+        //   3. Is a substring of another bullet in the same array — the full version already exists
+        const cleanBullets = (bullets: string[]): string[] => {
           const sanitized = bullets.map((b) => sanitizeText(b)).filter(Boolean)
 
-          // if already within range, return as-is (or trim to max)
-          if (sanitized.length >= minCount && sanitized.length <= maxCount) return sanitized.slice(0, maxCount)
+          return sanitized.filter((b, _, arr) => {
+            // signal 1: lowercase start = continuation fragment
+            if (b[0] && /[a-z]/.test(b[0])) return false
 
-          // if too many, trim to max
-          if (sanitized.length > maxCount) return sanitized.slice(0, maxCount)
+            // signal 2: too short to be a real bullet (prompt requires 25+ words)
+            if (b.split(/\s+/).length < 8) return false
 
-          // if too few, try to split long bullets into sentence fragments
-          const expanded: string[] = []
-          for (const b of sanitized) {
-            const parts = splitIntoFragments(b)
-            if (parts.length > 1) {
-              for (const p of parts) {
-                if (expanded.length < maxCount) expanded.push(p)
-              }
-            } else {
-              expanded.push(b)
-            }
-            if (expanded.length >= minCount) break
-          }
+            // signal 3: this bullet is fully contained in a longer bullet in the same role
+            const norm = b.toLowerCase().replace(/[.,;!?]$/, '')
+            const isSubFragment = arr.some((other) => {
+              if (other === b) return false
+              const otherNorm = other.toLowerCase().replace(/[.,;!?]$/, '')
+              return otherNorm.length > norm.length && otherNorm.includes(norm)
+            })
+            return !isSubFragment
+          })
+        }
 
-          // if still short, try secondary split on ' and ' (conservative)
-          if (expanded.length < minCount) {
-            for (const b of sanitized) {
-              const parts = b.split(/\s+and\s+/i).map((s) => s.trim()).filter(Boolean)
-              if (parts.length > 1) {
-                for (const p of parts) {
-                  if (!expanded.includes(p) && expanded.length < maxCount) expanded.push(p)
-                }
-              }
-              if (expanded.length >= minCount) break
-            }
-          }
-
-          // final fallback: repeat existing bullets with conservative, non-fabricated prefix to reach minCount
-          let idx = 0
-          while (expanded.length < minCount && sanitized.length > 0) {
-            const candidate = sanitized[idx % sanitized.length]
-            const variation = candidate.startsWith('Contributed') || candidate.startsWith('Supported') ? candidate : `Contributed to ${candidate.charAt(0).toLowerCase()}${candidate.slice(1)}`
-            if (!expanded.includes(variation)) expanded.push(variation)
-            idx += 1
-            if (idx > sanitized.length * 3) break
-          }
-
-          return expanded.slice(0, maxCount)
+        // Trim to max bullet count for the role (based on title seniority).
+        const normalizeCount = (bullets: string[], title?: string) => {
+          const [, maxCount] = targetRangeFor(inferSeniority(title))
+          return cleanBullets(bullets).slice(0, maxCount)
         }
 
         // deduplicate and normalize bullets for each company
@@ -1431,12 +1413,51 @@ export default function ResumeBuilder() {
       }))
     }
 
-  const handleDownloadResume = async () => {
-    // Require user to choose a download folder explicitly
-    if (!downloadHandle) {
-      toast.error('Pick a folder with Save as… (Chrome or Edge).')
-      return
+  // Verify a FileSystemDirectoryHandle still has active read/write permission.
+  // Handles loaded from IndexedDB on a new session often need re-grant.
+  const verifyHandlePermission = async (handle: FileSystemDirectoryHandle): Promise<boolean> => {
+    try {
+      const h = handle as unknown as {
+        queryPermission: (opts: { mode: string }) => Promise<string>
+        requestPermission: (opts: { mode: string }) => Promise<string>
+      }
+      const status = await h.queryPermission({ mode: 'readwrite' })
+      if (status === 'granted') return true
+      const requested = await h.requestPermission({ mode: 'readwrite' })
+      return requested === 'granted'
+    } catch {
+      return false
     }
+  }
+
+  // Fallback download for browsers that don't support the File System Access API
+  // (Firefox, Safari, managed Chrome). Triggers the browser's native save dialog.
+  const downloadFileBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  const handleDownloadResume = async () => {
+    // On browsers without File System Access API, skip the folder-handle check
+    // and use blob downloads instead (handled later in the function).
+    if (isFsApiSupported) {
+      if (!downloadHandle) {
+        toast.error('Pick a save folder first — click "Save as…" above.')
+        return
+      }
+      const permitted = await verifyHandlePermission(downloadHandle)
+      if (!permitted) {
+        toast.error('Folder access expired — please pick the folder again with Save as…')
+        return
+      }
+    }
+
     if (!hasResumeContent) {
       toast.error('Add resume content (skills/bullets/summary/cover letter) before downloading.')
       return
@@ -1919,6 +1940,20 @@ export default function ResumeBuilder() {
     const coverText = (draft.coverLetter ?? '').trim()
     const coverTextNormalized = coverText.length > 0 ? coverText.replace(/\r?\n/g, '\r\n') + '\r\n' : ''
 
+    // Browsers without File System Access API (Firefox, Safari, etc.):
+    // fall back to standard blob downloads — each file triggers the browser's
+    // native save dialog and lands in the user's Downloads folder.
+    if (!isFsApiSupported || !downloadHandle) {
+      downloadFileBlob(blob, `${folderName}_resume.docx`)
+      // Resolve jsPDF blob to a standard Blob via ArrayBuffer for cross-browser compatibility
+      downloadFileBlob(new Blob([await pdfBlob.arrayBuffer()], { type: 'application/pdf' }), `${folderName}_resume.pdf`)
+      if (coverTextNormalized) {
+        downloadFileBlob(new Blob([coverTextNormalized], { type: 'text/plain' }), `${folderName}_coverletter.txt`)
+      }
+      toast.success('Resume downloaded — check your Downloads folder.')
+      return
+    }
+
     try {
       const folderHandle = await downloadHandle.getDirectoryHandle(folderName, { create: true })
       const resumeHandle = await folderHandle.getFileHandle('resume.docx', { create: true })
@@ -1928,25 +1963,23 @@ export default function ResumeBuilder() {
 
       const pdfHandle = await folderHandle.getFileHandle('resume.pdf', { create: true })
       const pdfWritable = await pdfHandle.createWritable()
-      await pdfWritable.write(pdfBlob)
+      // jsPDF's output('blob') is not fully compatible with FileSystemWritableFileStream.
+      // Converting to ArrayBuffer first ensures the write commits cleanly (no leftover .crswap).
+      await pdfWritable.write(await pdfBlob.arrayBuffer())
       await pdfWritable.close()
 
       const coverHandle = await folderHandle.getFileHandle('coverletter.txt', { create: true })
       const coverWritable = await coverHandle.createWritable()
-      // Write plain string for maximum FileSystemAccess compatibility (Blob write can be flaky in some builds).
       await coverWritable.write(coverTextNormalized)
       await coverWritable.close()
 
-      toast.success(`Saved resume (DOCX + PDF), cover letter to ${folderName}`)
-      return
-    } catch (err) {
-      // writing to persisted handle failed - instruct user to reselect
-      const message =
-        err instanceof Error && err.message
-          ? `Couldn’t save there: ${err.message}. Use Save as… to pick the folder again.`
-          : 'Couldn’t save there. Use Save as… to pick the folder again.'
-      toast.error(message)
-      return
+      toast.success(`Saved to folder: ${folderName}`)
+    } catch (fsErr) {
+      if (import.meta.env.DEV) {
+        console.warn('[ResumeBuilder] File System API write failed:', fsErr)
+      }
+      // Do NOT clear the handle — keep the selected folder so the user can retry without re-picking.
+      toast.error('Could not save to that folder. Please try again or pick a different folder with Save as…')
     }
   }
 
@@ -2248,35 +2281,36 @@ export default function ResumeBuilder() {
               At least 100 characters to run Generate. Required to Save your application to the tracker.
             </span>
           </label>
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={chooseDownloadFolder}
-              title="Pick where DOCX, PDF, and cover letter are saved (Chrome or Edge)"
-              className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:border-indigo-400 hover:text-white"
-            >
-              Save as…
-            </button>
-            {downloadHandleName ? (
-              <div className="flex min-w-0 max-w-full flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
-                <span
-                  className="truncate text-xs font-medium text-slate-100"
-                  title={downloadHandleName}
-                >
-                  {downloadHandleName}
-                </span>
-                <button
-                  type="button"
-                  onClick={clearSavedDownloadFolder}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 px-2 py-1 text-xs font-semibold text-rose-300 transition hover:border-rose-400 hover:text-white"
-                >
-                  Clear
-                </button>
-              </div>
-            ) : (
-              <span className="text-xs text-slate-400">Chrome or Edge · no folder yet</span>
-            )}
-          </div>
+          {isFsApiSupported ? (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={chooseDownloadFolder}
+                title="Pick where DOCX, PDF, and cover letter are saved"
+                className="inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-2 text-xs font-semibold text-indigo-200 transition hover:border-indigo-400 hover:text-white"
+              >
+                Save as…
+              </button>
+              {downloadHandleName ? (
+                <div className="flex min-w-0 max-w-full flex-1 flex-wrap items-center gap-2 sm:flex-nowrap">
+                  <span className="truncate text-xs font-medium text-slate-100" title={downloadHandleName}>
+                    {downloadHandleName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={clearSavedDownloadFolder}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-white/10 px-2 py-1 text-xs font-semibold text-rose-300 transition hover:border-rose-400 hover:text-white"
+                  >
+                    Clear
+                  </button>
+                </div>
+              ) : (
+                <span className="text-xs text-slate-400">No folder selected — pick a local folder (not OneDrive or Google Drive)</span>
+              )}
+            </div>
+          ) : (
+            <p className="mt-3 text-xs text-slate-400">Downloads go to your browser's Downloads folder.</p>
+          )}
         </section>
 
         <section className="ui-card lg:col-span-2">
