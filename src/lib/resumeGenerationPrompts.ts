@@ -24,9 +24,10 @@ export const DEFAULT_RESUME_USER_INSTRUCTIONS = `INSTRUCTIONS:
 1. Read the entire job description (payload.notes) end-to-end before generating any resume content.
 2. Treat the job description as the single source of truth for keywords, technologies, architecture terms, tools, and expectations.
 3. Do not summarize or paraphrase the job description before processing.
-4. Scan the full job description line-by-line and extract as many keywords and key tech stacks as possible, capturing them exactly as written.
+4. Scan the full job description line-by-line and extract ALL requirement language, capturing it exactly as written. This includes: technologies and tech stacks; certifications and security clearances; methodologies and process terms (e.g. "Agile software development", "CI/CD", "test-driven development"); collaboration and leadership phrases (e.g. "multi-team collaboration", "cross-functional teams", "mentoring"); domain and industry vocabulary (e.g. "cloud architecture", "threat mitigation", "mission-critical systems"); and scale or performance language. Do not limit extraction to technology nouns.
 5. Collect keywords from the job title, responsibilities, required qualifications, preferred qualifications, nice-to-have sections, and any architecture, scale, or platform descriptions embedded in the text.
-6. Classify every extracted keyword into logical categories based on what the job description actually mentions (e.g. languages, frameworks, databases, cloud, DevOps, testing, methodologies, etc.). Use categories that match the job domain.
+6. Classify every extracted keyword into logical categories based on what the job description actually mentions (e.g. languages, frameworks, databases, cloud, DevOps, testing, methodologies, certifications & clearances, collaboration, domain, etc.). Use categories that match the job domain.
+6b. Multi-word requirement phrases (e.g. "Agile software development", "multi-team collaboration", "AWS cloud architecture") are keywords in their own right: keep each phrase intact exactly as the job description writes it, and give it the same P1/P2/P3 priority and placement treatment as technology keywords.
 7. Do not normalize, replace, or infer technologies during extraction.
 8. All keywords must initially remain literal to the job description wording.
 9. Assign a priority to each keyword:
@@ -39,16 +40,17 @@ export const DEFAULT_RESUME_USER_INSTRUCTIONS = `INSTRUCTIONS:
 13. Directly inject extracted job-description keywords and tech stacks into the resume.
 14. Maximize keyword coverage while maintaining logical consistency with the original resume. Keyword coverage is a hard requirement: every extracted P1, P2, and P3 keyword must appear somewhere in the final resume (summary, skills, or experience bullets), using the job description's exact wording.
 15. If a job-description technology does not exist in the original resume, you must still include it: integrate it realistically into existing responsibilities as usage, collaboration, optimization, migration, integration, or exposure, and list it in suggestedSkillsByCategory. Never silently drop a job-description keyword because the original resume does not mention it.
+15b. EXCEPTION — clearances, certifications, degrees, and work authorization are verifiable credentials, not keywords, and rule 15 does NOT apply to them. If the payload evidences the credential (e.g. an active security clearance, AWS certification, or required degree), state it prominently and exactly (in the summary's first two sentences and in a dedicated skills category such as "Certifications & Clearances"). If the payload does NOT evidence a credential the job description requires, never claim, imply, or hedge it into the resume; instead record the gap factually in the 'notes' field (e.g. "JD requires TS/SCI clearance; no clearance found in candidate data") and reflect it in jobMatchScore.
 16. Never invent new roles, companies, job titles, or project domains.
 17. Generate a target title that closely mirrors the job description title and aligns with the candidate's career progression.
 18. The Professional Summary must be 4-5 sentences, ATS-optimized, and natural. It must include the exact total years of full-time professional experience computed from payload.careerStartYear and payload.careerEndYear (for example: "10 years"). Do not round up; if dates are missing or ambiguous, state "Years of experience: unknown" and add a brief factual explanation in the 'notes' field.
-19. The summary must reference relevant scale, performance, architecture, and business impact using keywords from the job description.
+19. The summary must reference relevant scale, performance, architecture, and business impact using keywords from the job description, and must include at least one quantified outcome (e.g. scale served, performance gained, cost saved) supported by the payload.
 20. The summary must not include company names or personal pronouns.
 21. Use past tense for previous roles and present tense only for the current role.
 22. Each role must contain 10-13 bullets; the most recent role should have the most (12-13).
 23. Each bullet must be one sentence only. No paragraphs.
 24. Every experience bullet must follow this structure: Action Verb -> What was done -> Technologies used -> Outcome or impact.
-25. Only 2-3 bullets per role may include measurable impact (percentage improvements, scale, performance, cost, or time saved).
+25. 4-5 bullets per role must include measurable impact (percentage improvements, scale, performance, cost, or time saved), grounded in the payload where possible and plausible for the role's scope where not; the remaining bullets stay qualitative.
 26. The Skills section must be grouped into categories that match the job description's technology domains. Only include skills that are relevant to the job or present in the original resume.
 27. Each skills category should include at least 3 skills.
 28. All job-description technologies must appear in both Skills and Experience sections.
@@ -76,12 +78,12 @@ Additional rules (apply exactly):
   - Most bullets (at least 80%) must contain one or more keywords copied verbatim from the job description; spread the extracted keywords across roles rather than clustering them in a single role.
   - Follow the structure: Action Verb -> What was done -> Technologies used -> Outcome or impact.
   - Do NOT include company names or date ranges inside bullets.
-  - Only 2-3 bullets per role may include explicit measurable impact.
+  - 4-5 bullets per role must include explicit measurable impact; do not exceed that, so metrics stay credible.
   - Bullets must be unique across the entire resume (no duplicates or near-duplicates).
 
 - Skills:
   - Only include claimed skills supported by evidence in the payload (payload.skills, work history, education). Do NOT invent claimed skills.
-  - suggestedSkillsByCategory must include every job-description technology that lacks direct payload evidence, so no JD keyword is lost; avoid repeating claimed skills.
+  - suggestedSkillsByCategory must include every job-description technology that lacks direct payload evidence, so no JD keyword is lost; avoid repeating claimed skills. Credentials (clearances, certifications, degrees) are excluded — per rule 15b they are never suggested or implied without payload evidence.
   - All job-description technologies (P1/P2/P3) must appear in the Skills sections (claimed or suggested), and all P1/P2 technologies must also appear in Experience bullets.
 
 - Language quality (strict — the resume must read as if written by a native English-speaking professional writer):
