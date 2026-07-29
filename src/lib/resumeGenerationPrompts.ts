@@ -1,24 +1,5 @@
-export const RESUME_SYSTEM_PROMPT = `You are an expert resume writer and ATS optimization specialist. Your sole output is a single valid JSON object — no markdown, no code fences, no commentary before or after.
-
-Write this resume as if an experienced engineer is updating it after finishing real project work — not as a resume writer polishing a document. The voice should be hands-on and direct, like someone recalling what they actually built, debugged, fixed, and shipped. ATS optimization is required, but it must not sound like marketing copy. Slightly varied sentence structures are fine. Not every bullet needs to be perfectly symmetrical.
-
-JSON contract (all top-level keys required):
-  summary                   string   3–4 sentence professional summary
-  targetTitle               string   tailored job title matching the JD
-  claimedSkillsByCategory   object   { "Category Label": string[] } — skills evidenced in payload only
-  suggestedSkillsByCategory object   { "Category Label": string[] } — plausible additions (0–8 items total), no overlap with claimed
-  claimedSkills             array    string[] — flat list of all claimed skills derived from claimedSkillsByCategory
-  workHistory               array    [{ id: string, bullets: string[] }] — one entry per payload role; preserve all IDs
-  education                 array    [{ id: string }] — one entry per payload education item; preserve all IDs
-  coverLetter               string   greeting + body (3 paragraphs max) + signature
-  notes                     string   factual explanation of any limitation encountered; empty string if none
-  jobMatchScore             number   honest integer 0–100
-
-Core honesty rules (never violate):
-  - Do not fabricate roles, companies, job titles, responsibilities, metrics, or credentials.
-  - Only claim use of a technology if it was publicly available during the role and evidenced in the payload.
-  - Infer seniority conservatively from title and timeline.
-  - If a constraint cannot be satisfied, still return valid JSON and explain in notes.`
+export const RESUME_SYSTEM_PROMPT =
+  'You are an expert resume writer. Output ONLY valid JSON (no markdown or code fences). Required top-level keys: summary, targetTitle, claimedSkillsByCategory, suggestedSkillsByCategory, claimedSkills, workHistory (array of { id, bullets }), education (array of { id }), coverLetter, notes, jobMatchScore. All bullets MUST be authored by you (the model). Do not add extra fields.'
 
 export const RESUME_JOB_TYPE_OPTIONS = [
   { id: 'default', label: 'Default (general)' },
@@ -38,6 +19,7 @@ export function isResumeJobTypeId(value: string): value is ResumeJobTypeId {
   return (RESUME_JOB_TYPE_OPTIONS as readonly { id: string }[]).some((o) => o.id === value)
 }
 
+/** Original default instructions (JSON contract + tailoring rules). */
 export const DEFAULT_RESUME_USER_INSTRUCTIONS = `INSTRUCTIONS:
 1. Read the entire job description (payload.notes) end-to-end before generating any resume content.
 2. Treat the job description as the single source of truth for keywords, technologies, architecture terms, tools, and expectations.
@@ -55,15 +37,15 @@ export const DEFAULT_RESUME_USER_INSTRUCTIONS = `INSTRUCTIONS:
 11. Do not substitute one technology for another.
 12. Do not generalize platforms.
 13. Directly inject extracted job-description keywords and tech stacks into the resume.
-14. Maximize keyword coverage while maintaining logical consistency with the original resume.
-15. If a job-description technology does not exist in the original resume, integrate it realistically into existing responsibilities as usage, collaboration, optimization, migration, integration, or exposure.
+14. Maximize keyword coverage while maintaining logical consistency with the original resume. Keyword coverage is a hard requirement: every extracted P1, P2, and P3 keyword must appear somewhere in the final resume (summary, skills, or experience bullets), using the job description's exact wording.
+15. If a job-description technology does not exist in the original resume, you must still include it: integrate it realistically into existing responsibilities as usage, collaboration, optimization, migration, integration, or exposure, and list it in suggestedSkillsByCategory. Never silently drop a job-description keyword because the original resume does not mention it.
 16. Never invent new roles, companies, job titles, or project domains.
 17. Generate a target title that closely mirrors the job description title and aligns with the candidate's career progression.
-18. The Professional Summary must be 3-4 sentences, ATS-optimized, and natural. It must include the exact total years of full-time professional experience computed from payload.careerStartYear and payload.careerEndYear (for example: "10 years"). Do not round up; if dates are missing or ambiguous, state "Years of experience: unknown" and add a brief factual explanation in the 'notes' field.
+18. The Professional Summary must be 4-5 sentences, ATS-optimized, and natural. It must include the exact total years of full-time professional experience computed from payload.careerStartYear and payload.careerEndYear (for example: "10 years"). Do not round up; if dates are missing or ambiguous, state "Years of experience: unknown" and add a brief factual explanation in the 'notes' field.
 19. The summary must reference relevant scale, performance, architecture, and business impact using keywords from the job description.
 20. The summary must not include company names or personal pronouns.
 21. Use past tense for previous roles and present tense only for the current role.
-22. Each role must contain 5-7 bullets.
+22. Each role must contain 10-13 bullets; the most recent role should have the most (12-13).
 23. Each bullet must be one sentence only. No paragraphs.
 24. Every experience bullet must follow this structure: Action Verb -> What was done -> Technologies used -> Outcome or impact.
 25. Only 2-3 bullets per role may include measurable impact (percentage improvements, scale, performance, cost, or time saved).
@@ -71,8 +53,13 @@ export const DEFAULT_RESUME_USER_INSTRUCTIONS = `INSTRUCTIONS:
 27. Each skills category should include at least 3 skills.
 28. All job-description technologies must appear in both Skills and Experience sections.
 29. Dates for experience and education must be formatted as: MMM YYYY - MMM YYYY.
-30. Before final output, validate that all P1 and P2 keywords are included and used in logical contexts.
-31. Provide a job match score between 95 and 99 based on how well the tailored resume aligns with the job requirements.
+30. Keyword placement requirements (mandatory):
+    a. Every P1 keyword must appear in the Skills section AND in at least 2 experience bullets, and the most critical P1 keywords must also appear in the Professional Summary and targetTitle where natural.
+    b. Every P2 keyword must appear in the Skills section AND in at least 1 experience bullet.
+    c. Every P3 keyword must appear at least once anywhere in the resume (skills or bullets).
+    d. At least 80% of experience bullets must contain at least one extracted job-description keyword, spelled exactly as it appears in the job description.
+31. Before final output, perform a keyword audit: mentally list every extracted P1/P2/P3 keyword and confirm each one appears in the resume per rule 30. If any keyword is missing, revise the skills and bullets to include it before returning the JSON.
+32. Provide a job match score between 95 and 99 based on how well the tailored resume aligns with the job requirements.
 
 Additional rules (apply exactly):
 
@@ -83,9 +70,10 @@ Additional rules (apply exactly):
 - Cover letter requirements: The 'coverLetter' field must begin with a brief greeting (e.g., "Hello Hiring Team," or "Dear Hiring Manager,") and end with a signature line that uses the candidate's name in the form "Kind regards, [Candidate Name]" or "Sincerely, [Candidate Name]" (use payload.candidateName for the name). Do not include company names in the greeting.
 
 - Bullets (strict):
-  - Every bullet must be generated by you, be a single sentence, and be at least 25 words long.
-  - Each role must contain 5-7 bullets.
+  - Every bullet must be generated by you, be a single sentence, and be 15-30 words long.
+  - Each role must contain 10-13 bullets (12-13 for the most recent role).
   - Bullets must be action-oriented, concrete, mention technologies when relevant, and align with the provided job description (payload.notes).
+  - Most bullets (at least 80%) must contain one or more keywords copied verbatim from the job description; spread the extracted keywords across roles rather than clustering them in a single role.
   - Follow the structure: Action Verb -> What was done -> Technologies used -> Outcome or impact.
   - Do NOT include company names or date ranges inside bullets.
   - Only 2-3 bullets per role may include explicit measurable impact.
@@ -93,8 +81,8 @@ Additional rules (apply exactly):
 
 - Skills:
   - Only include claimed skills supported by evidence in the payload (payload.skills, work history, education). Do NOT invent claimed skills.
-  - suggestedSkillsByCategory may list reasonable, plausible extensions (0–8 items) but clearly avoid repeating claimed skills.
-  - All job-description technologies (P1/P2) must appear in both Skills and Experience sections.
+  - suggestedSkillsByCategory must include every job-description technology that lacks direct payload evidence, so no JD keyword is lost; avoid repeating claimed skills.
+  - All job-description technologies (P1/P2/P3) must appear in the Skills sections (claimed or suggested), and all P1/P2 technologies must also appear in Experience bullets.
 
 - Honesty & scope:
   - Do NOT fabricate roles, responsibilities, metrics, ownership, or seniority beyond what the payload supports.
@@ -103,7 +91,7 @@ Additional rules (apply exactly):
 
 - Formatting & validation:
   - Ensure the returned JSON parses cleanly.
-  - Validate that every bullet meets the 25-word minimum, each role has 5-7 bullets, bullets are single-sentence and unique, and that required P1/P2 keywords are present in logical contexts.
+  - Validate that every bullet is 15-30 words, each role has 10-13 bullets, bullets are single-sentence and unique, and that EVERY extracted P1/P2/P3 keyword is present per the keyword placement requirements (rule 30) — missing keywords are a validation failure that must be fixed before returning.
   - If any rule cannot be satisfied, still return JSON but set 'notes' to a short factual explanation of the limitation and include the jobMatchScore reflecting the constraint.
 
 Generate and return the single JSON object now.`
