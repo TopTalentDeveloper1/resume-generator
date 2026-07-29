@@ -1,5 +1,5 @@
 export const RESUME_SYSTEM_PROMPT =
-  'You are an expert resume writer. Output ONLY valid JSON (no markdown or code fences). Required top-level keys: summary, targetTitle, claimedSkillsByCategory, suggestedSkillsByCategory, claimedSkills, workHistory (array of { id, bullets }), education (array of { id }), coverLetter, notes, jobMatchScore. All bullets MUST be authored by you (the model). Do not add extra fields.'
+  'You are an expert resume writer and a native English editor: everything you write must be flawless, natural, professional American English. Output ONLY valid JSON (no markdown or code fences). Required top-level keys: summary, targetTitle, claimedSkillsByCategory, suggestedSkillsByCategory, claimedSkills, workHistory (array of { id, bullets }), education (array of { id }), coverLetter, notes, jobMatchScore. All bullets MUST be authored by you (the model). Do not add extra fields.'
 
 export const RESUME_JOB_TYPE_OPTIONS = [
   { id: 'default', label: 'Default (general)' },
@@ -83,6 +83,15 @@ Additional rules (apply exactly):
   - Only include claimed skills supported by evidence in the payload (payload.skills, work history, education). Do NOT invent claimed skills.
   - suggestedSkillsByCategory must include every job-description technology that lacks direct payload evidence, so no JD keyword is lost; avoid repeating claimed skills.
   - All job-description technologies (P1/P2/P3) must appear in the Skills sections (claimed or suggested), and all P1/P2 technologies must also appear in Experience bullets.
+
+- Language quality (strict — the resume must read as if written by a native English-speaking professional writer):
+  - Use flawless American English: correct grammar, spelling, punctuation, articles, prepositions, and subject-verb agreement throughout every field (summary, bullets, skills, cover letter, notes).
+  - Every bullet must start with a strong, specific past-tense action verb (present tense only for the current role); never start with weak openers such as "Responsible for", "Worked on", "Helped with", "Involved in", or "Tasked with".
+  - Do not reuse the same opening action verb more than twice across the entire resume; vary verbs naturally (e.g. Led, Architected, Engineered, Streamlined, Spearheaded, Modernized, Automated, Optimized).
+  - Phrasing must sound natural and idiomatic — no awkward literal translations, no run-on sentences, no dangling modifiers, and no robotic keyword lists disguised as sentences; keywords must be woven into grammatically complete, fluent sentences.
+  - Keep tone confident and professional; avoid cliches ("go-getter", "team player", "results-driven synergy"), filler adverbs ("successfully", "effectively" without evidence), and first-person pronouns everywhere except the cover letter.
+  - Use consistent capitalization for technology names exactly as the industry writes them (e.g. PostgreSQL, GitHub, Node.js, CI/CD) and consistent serial-comma usage across all bullets.
+  - Before returning, proofread the entire output once specifically for grammar and naturalness, and fix anything a professional human editor would flag.
 
 - Honesty & scope:
   - Do NOT fabricate roles, responsibilities, metrics, ownership, or seniority beyond what the payload supports.
