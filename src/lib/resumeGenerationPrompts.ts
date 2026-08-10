@@ -24,7 +24,7 @@ export const DEFAULT_RESUME_USER_INSTRUCTIONS = `INSTRUCTIONS:
 1. Read the entire job description (payload.notes) end-to-end before generating any resume content.
 2. Treat the job description as the single source of truth for keywords, technologies, architecture terms, tools, and expectations.
 3. Do not summarize or paraphrase the job description before processing.
-4. Scan the full job description line-by-line and extract as many keywords and key tech stacks as possible, capturing them exactly as written.
+4. Scan the full job description line-by-line and extract as many keywords and key tech stacks as possible, capturing them exactly as written. This includes technologies named only as examples inside a longer sentence or parenthetical (e.g. "AWS, including services such as VPC, EC2, S3, and Lambda" contains five separate keywords — AWS, VPC, EC2, S3, Lambda — not one; "GitOps and version control with Git" contains two separate keywords — GitOps, Git). Extract each named item individually even when the sentence structure nests it inside a broader term.
 5. Collect keywords from the job title, responsibilities, required qualifications, preferred qualifications, nice-to-have sections, and any architecture, scale, or platform descriptions embedded in the text.
 6. Classify every extracted keyword into logical categories based on what the job description actually mentions (e.g. languages, frameworks, databases, cloud, DevOps, testing, methodologies, etc.). Use categories that match the job domain.
 7. Do not normalize, replace, or infer technologies during extraction.
@@ -40,12 +40,12 @@ export const DEFAULT_RESUME_USER_INSTRUCTIONS = `INSTRUCTIONS:
 14. Maximize keyword coverage while maintaining logical consistency with the original resume. Keyword coverage is a hard requirement: every extracted P1, P2, and P3 keyword must appear somewhere in the final resume (summary, skills, or experience bullets), using the job description's exact wording.
 15. If a job-description technology does not exist in the original resume, you must still include it: integrate it realistically into existing responsibilities as usage, collaboration, optimization, migration, integration, or exposure, and list it in suggestedSkillsByCategory. Never silently drop a job-description keyword because the original resume does not mention it.
 16. Never invent new roles, companies, job titles, or project domains.
-17. Generate a target title that closely mirrors the job description title and aligns with the candidate's career progression.
+17. Generate a target title that closely mirrors the job description title and aligns with the candidate's career progression. The targetTitle must contain the core role words from the job description's title verbatim (e.g. if the job title is "Full Stack Software Engineer", the targetTitle must contain "Full Stack" and "Engineer"); you may prefix a seniority qualifier such as "Senior" or "Lead" when the candidate's experience supports it, but do not substitute a different, more generic title in place of the JD's actual title words.
 18. The Professional Summary must be 4-5 sentences, ATS-optimized, and natural. It must include the exact total years of full-time professional experience computed from payload.careerStartYear and payload.careerEndYear (for example: "10 years"). Do not round up; if dates are missing or ambiguous, state "Years of experience: unknown" and add a brief factual explanation in the 'notes' field.
 19. The summary must reference relevant scale, performance, architecture, and business impact using keywords from the job description.
 20. The summary must not include company names or personal pronouns.
 21. Use past tense for previous roles and present tense only for the current role.
-22. Each role must contain 10-13 bullets; the most recent role should have the most (12-13).
+22. Each role must contain 10-13 bullets; the most recent role should have the most (12-13). These are hard minimums, not targets — a role with fewer bullets than this is an incomplete, invalid output and must be expanded with additional distinct, specific bullets before returning.
 23. Each bullet must be one sentence only. No paragraphs.
 24. Every experience bullet must follow this structure: Action Verb -> What was done -> Technologies used -> Outcome or impact.
 25. Only 2-3 bullets per role may include measurable impact (percentage improvements, scale, performance, cost, or time saved).
@@ -66,6 +66,13 @@ export const DEFAULT_RESUME_USER_INSTRUCTIONS = `INSTRUCTIONS:
 36. When a bullet includes a measurable outcome, prefer a concrete, checkable figure over an isolated percentage when the payload supports specifics (e.g. "reduced p95 latency from 800ms to 450ms", "moved deployments from weekly to daily", "supported 12 internal teams") instead of a bare percentage. If only an approximate percentage is available, hedge it honestly (e.g. "helped reduce...", "contributed to a roughly 20% improvement in...") rather than stating it as a precise, unqualified fact.
 37. The Professional Summary must name the candidate's core technical stack, the type of environment (e.g. enterprise, consulting, startup) drawn from payload evidence, and leadership/ownership scope only if evidenced elsewhere in the resume. Do not include unproven claims of culture, values, or commitment (e.g. "committed to fostering a collaborative, security-first engineering culture") unless a specific bullet in the resume demonstrates it concretely.
 38. Keep formatting mechanically consistent across the whole resume: every bullet ends with a period, and terminology/casing for a given technology is identical everywhere it appears.
+39. MANDATORY FINAL SELF-AUDIT — after drafting the full resume and before returning any JSON, run this checklist against your own draft and fix every failure it finds. Do not skip this because the draft "looks done":
+    a. Count the bullets in each work-history entry. If the most recent role has fewer than 12, or any other role has fewer than 10, you are not finished — add more distinct, specific bullets (new sub-topics, additional JD keywords, additional concrete outcomes) until every role meets its minimum. Never ship a role below the minimum.
+    b. List every role that contains a bullet about: (i) code review / quality process, (ii) Agile/Scrum/Kanban process, (iii) cross-functional or stakeholder collaboration, (iv) writing documented/testable/maintainable code, (v) general security-mindedness. For any of these five themes that appears in more than one role, delete every occurrence except the single strongest, most concrete one, and backfill the freed bullet slots (per 39a) with new bullets on different, more specific subject matter — do not let deletions drop a role below its minimum count.
+    c. Tally the opening action verb of every bullet in the resume. If any single verb opens more than two bullets, rewrite the extra occurrences with a different strong verb from rule "Language quality."
+    d. Confirm targetTitle contains the JD title's core role words per rule 17.
+    e. Confirm every keyword extracted per rule 4 — including technologies named only as examples inside a longer sentence — is placed per the keyword placement requirements in rule 30.
+    Only emit the JSON once (a) through (e) all pass on the draft you are about to return.
 
 Additional rules (apply exactly):
 
@@ -112,6 +119,7 @@ Additional rules (apply exactly):
   - Ensure the returned JSON parses cleanly.
   - Validate that every bullet is 15-30 words, each role has 10-13 bullets, bullets are single-sentence and unique, and that EVERY extracted P1/P2/P3 keyword is present per the keyword placement requirements (rule 30) — missing keywords are a validation failure that must be fixed before returning.
   - Validate rules 33-38: no generic responsibility theme repeated across roles, every bullet names a concrete subject/technology/result, metrics are concrete or honestly hedged, the summary contains no unproven claims, and the most recent role reflects senior ownership only where evidenced.
+  - Run the mandatory final self-audit in rule 39 (bullet-count minimums, theme de-duplication, verb-repetition tally, title alignment, embedded-keyword coverage) on the draft and correct any failures before emitting JSON.
   - If any rule cannot be satisfied, still return JSON but set 'notes' to a short factual explanation of the limitation and include the jobMatchScore reflecting the constraint.
 
 Generate and return the single JSON object now.`
