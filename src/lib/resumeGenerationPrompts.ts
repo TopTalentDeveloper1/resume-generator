@@ -17,10 +17,12 @@ export const RESUME_JOB_TYPE_OPTIONS = [
 export type ResumeJobTypeId = (typeof RESUME_JOB_TYPE_OPTIONS)[number]['id']
 
 export const RESUME_BULLET_COUNTS = {
-  latestMin: 8,
-  latestMax: 10,
-  olderMin: 6,
-  olderMax: 8,
+  latestMin: 12,
+  latestMax: 13,
+  middleMin: 9,
+  middleMax: 11,
+  olderMin: 7,
+  olderMax: 9,
 } as const
 
 export function isResumeJobTypeId(value: string): value is ResumeJobTypeId {
@@ -34,7 +36,7 @@ Reposition this candidate for the job in payload.notes. The resume must read as 
 QUALITY BAR (apply the method, never copy sample employers or stacks):
 - Reposition the whole resume toward the posting's actual work (for an agents/eval role that might be Computer Use Agents, model evaluation, benchmarks, and test infrastructure — only if the payload can support those themes).
 - Stress end-to-end ownership of technical workflows: implementation, validation, documentation, testing, deployment, and follow-through when the JD and payload allow it.
-- Surface the exact stack the JD wants only when evidenced (languages, evaluation, distributed systems, large-scale testing, canary/rollback, cross-layer debugging).
+- Surface the JD stack when evidenced, and keep the candidate's broader evidenced technical toolkit (languages, frameworks, cloud, data, infra, testing tools) — do not shrink Skills to a handful of JD phrases.
 - Reframe existing work toward benchmark/test-suite design, model or system gap analysis, and collaboration with researchers or cross-functional partners when evidenced.
 - Improve wording, clarity, grammar, and consistency. Preserve real titles and employers.
 - Bring AI coding assistants forward (named tool + how it was used + the quality bar) when the payload evidences them.
@@ -49,7 +51,7 @@ INSTRUCTIONS:
    b. Unevidenced: named in the JD but not supported by the payload.
 5. Theme coverage is the success metric — not stuffing every JD noun into the resume.
    a. Every evidenced theme must appear in the summary and/or skills and in at least one experience bullet.
-   b. The most important evidenced technologies should appear in Skills and in 1-2 bullets where they naturally belong.
+   b. JD-critical evidenced technologies must appear in Skills and in 1-2 bullets where they naturally belong. All other evidenced technical skills from the payload must still appear in Skills even if they are not JD-critical.
    c. Unevidenced technologies MUST go only in suggestedSkillsByCategory and a short note in "notes". Never write them into claimed skills, the summary, or experience as production use, "exposure", "collaboration", or "evaluation".
 6. Never invent roles, companies, job titles, or project domains. Preserve payload.workHistory titles and employers verbatim.
 7. targetTitle must make the candidate look like a fit while staying honest about seniority:
@@ -65,26 +67,29 @@ INSTRUCTIONS:
    e. If dates are missing, write "Years of experience: unknown" and explain in "notes".
    f. Do not mention Agile, Scrum, or "collaborative culture" in the summary.
 9. Use past tense for previous roles. Use present tense only when the role end is Present or otherwise current.
-10. Bullet counts (quality over padding):
-   a. Most recent role: 8-10 bullets.
-   b. Every older role: 6-8 bullets.
-   c. Do not pad to hit the maximum. Prefer fewer strong JD-mapped bullets over generic process lines.
+10. Bullet counts are HARD ranges. Returning fewer than the minimum is invalid — keep writing distinct, evidenced bullets until every role is in range.
+   a. Most recent role: 12-13 bullets (never fewer than 12).
+   b. Middle roles (not latest, not oldest): 9-11 bullets.
+   c. Oldest role: 7-9 bullets (never fewer than 7). If there are only two roles, the earlier one uses the oldest-role range.
+   d. Fill the count by reframing real work (testing, delivery, debugging, docs, stakeholders, performance) toward the JD. Do not invent employers, titles, or technologies. Do not use Agile/Git filler to pad.
 11. Each bullet is one sentence, 12-24 words, ending with a period. Structure: Action verb -> what was done -> technologies when relevant -> outcome.
 12. If a role has existingBullets, reframe those accomplishments toward the JD themes. Keep the underlying work honest. Do not discard evidenced impact just to insert a keyword.
-13. Map bullets to JD themes. A reader should see evaluation, benchmarks/test suites, ownership, release safety, cross-layer debugging, research/product collaboration, or AI-assistant workflow when those themes are in the JD and the payload can support them. Older roles stay shorter and only keep themes they can honestly support.
+13. Map bullets to JD themes. A reader should see evaluation, benchmarks/test suites, ownership, release safety, cross-layer debugging, research/product collaboration, or AI-assistant workflow when those themes are in the JD and the payload can support them. The oldest role still gets a full 7-9 bullets by reframing evidenced work; do not shrink it below 7.
 14. Metrics: include a measurable outcome only when the payload supports it. Latest role: at most 2-4 metrics; older roles: at most 1-3. Prefer concrete figures over bare percentages. Hedge approximations ("roughly 20%") rather than inventing precision. Never fabricate a number. Each metric must attach to a different JD outcome (do not repeat the same 30% / 25% pattern with no baseline).
 15. Ban empty process filler: Agile/Scrum ceremonies, "used Git for version control", empty "collaborated with cross-functional teams", empty code-review participation, or "wrote clean/testable code". Those themes may appear only if you name the concrete standard, audience, or outcome. Documentation, mentoring, and reviews are allowed when they are specific (what was documented, who was mentored, what the quality bar was).
 16. Every bullet must be specific: what was built or changed, for what system or user, with which named technologies, and what followed.
 17. Verb honesty by recency:
    a. Most recent role, when seniority is evidenced: prefer Owned, Architected, Designed, Led, Investigated, Developed, Defined, Mentored. Do not open latest-role bullets with Helped, Assisted, Participated, or Contributed.
    b. Older roles may use more modest verbs (Built, Implemented, Collaborated, Supported, Documented, Debugged) so scope stays honest. Helped / Assisted / Participated are acceptable in older roles only when they still name a concrete deliverable.
-18. Skills: 5-8 categories taken from the JD's domains — not a fixed Languages / Cloud / Methodologies / Version Control template. For an agents/eval posting, categories often look like: Languages; AI Coding Assistants; Machine Learning; Testing & Quality; Deployment & Reliability; Infrastructure; Documentation & Collaboration. For other postings, derive equivalent JD domains.
-   a. claimedSkillsByCategory: only evidenced, JD-relevant skills. At least 2 skills per category; do not pad with filler.
-   b. Mix named technologies AND capabilities the JD cares about (e.g. "test suite design", "canary releases", "model gap analysis") when evidenced.
-   c. Do NOT list Git, GitHub, Agile, Scrum, Kanban, Jira, "Communication", or "Cloud-Native Architecture" unless the JD explicitly requires that item.
-   d. Order skills inside each category from most job-relevant to least.
-   e. Prefer specific names (Claude Code, pytest, EC2) over umbrella terms when evidenced.
-   f. suggestedSkillsByCategory: unevidenced JD technologies only. Do not repeat claimed skills. These are not resume content.
+18. Skills must be a BROAD technical inventory of evidenced work, then tailored — not a short list of JD capability phrases.
+   a. Build 7-12 categories that cover the candidate's real stack AND the JD. Always include technical categories when the payload has them, for example: Languages; Frameworks & Libraries; Cloud & Infrastructure; Data Stores; APIs & Integration; Testing & Quality; CI/CD & Deployment; Observability & Reliability; Machine Learning / AI; AI Coding Assistants; Security; Documentation & Collaboration. Drop a category only if the payload has nothing for it. Do not stop at Languages + a few JD capability lines.
+   b. claimedSkillsByCategory must include every evidenced technical skill from payload.skills, skillDisplayLines, and existingBullets that is still technically meaningful. Do not drop Python, Java, AWS, Docker, Kubernetes, PostgreSQL, REST, Terraform, pytest, or similar just because they are not the JD's headline theme.
+   c. Lead each category with JD-critical skills, then keep the rest of the evidenced tools in that category. Breadth is required: a senior engineer should typically show 4-8 items per core technical category (Languages, Cloud, Frameworks, Data, Testing) when the payload supports it.
+   d. Prefer named technologies over soft skills. List specific services and tools when evidenced (EC2, S3, Lambda, EKS, RDS, CloudWatch — not only "AWS"; pytest, JUnit — not only "testing"). You may add a short capability phrase AFTER the tools when the JD cares about it (e.g. "canary releases", "test suite design").
+   e. Do NOT invent tools. Unevidenced JD technologies go only in suggestedSkillsByCategory.
+   f. Skip process filler as standalone skills: Agile, Scrum, Kanban, Jira, "Communication", "Teamwork", "Cloud-Native Architecture". Keep Git/GitHub/GitLab when they appear in the payload or the JD.
+   g. Order categories with the most job-relevant technical domains first. Order skills inside each category from most job-relevant to least, without deleting the broader evidenced items.
+   h. suggestedSkillsByCategory: unevidenced JD technologies only. Do not repeat claimed skills. These are not resume content.
 19. Dates stay as provided. When you mention a range in the cover letter, use MMM YYYY - MMM YYYY.
 20. jobMatchScore is an honest 55-92 based on how many JD themes the payload can actually support. Do not default to 95-99.
 21. Ownership language (Led, Owned, Architected) only when titles, years, or existing bullets support it. Never "participated in technical design discussions" — name the decision and the result.
@@ -128,9 +133,9 @@ Additional rules (apply exactly):
 - Honesty: do not fabricate responsibilities, metrics, ownership, or seniority. Only claim production use of a technology if it was available during that role and the payload supports it.
 
 - Final self-audit before returning JSON:
-  a. Bullet counts are in range and no role is padded with Agile/Git/collaboration filler.
+  a. Count bullets: latest 12-13, middle 9-11, oldest 7-9. If any role is below its minimum, you are not finished. No Agile/Git filler.
   b. targetTitle and summary share the same positioning and use JD role words.
-  c. Every evidenced theme is covered; no unevidenced tech appears in summary, claimed skills, or bullets.
+  c. Every evidenced theme is covered; no unevidenced tech appears in summary, claimed skills, or bullets; claimed skills still include the candidate's broader evidenced technical stack, not only JD headline phrases.
   d. Any listed AI assistant has one concrete usage bullet.
   e. Employers and titles still match the payload exactly.
   f. jobMatchScore is not inflated above the real overlap.
@@ -146,7 +151,7 @@ const JOB_TYPE_FOCUS: Record<ResumeJobTypeId, string> = {
   ai: `ROLE FOCUS — AI, ML, agents, and evaluation:
 Reposition the resume for AI/ML engineering, model evaluation, Computer Use Agents (CUA), coding agents, benchmark/test-suite work, and evaluation infrastructure when the job description points there.
 Prioritize evidenced experience that maps to: model or system evaluation, test/benchmark design and maintenance, gap analysis, reproducible experiments, validation workflows, large-scale or reliability-focused testing, debugging discrepancies across code/configuration/infrastructure, canary releases and rollbacks, documentation of technical workflows, and partnership with researchers or cross-functional teams.
-Structure claimedSkillsByCategory around JD domains such as Languages, AI Coding Assistants, Machine Learning, Testing & Quality, Deployment & Reliability, Infrastructure, Documentation & Collaboration — only with evidenced skills.
+Structure claimedSkillsByCategory as a BROAD technical section: Languages, Frameworks, Cloud & Infrastructure, Data Stores, Testing, CI/CD & Deployment, plus JD domains such as AI Coding Assistants, Machine Learning, Deployment & Reliability. Include the candidate's full evidenced toolkit, with JD-critical skills first — do not output only capability phrases.
 In bullets, show end-to-end ownership of technical workflows (implementation, validation, documentation, deployment, follow-through) when the payload supports it.
 Name AI coding assistants (Claude Code, Codex, Cursor, GitHub Copilot, AWS Kiro) only with payload evidence and one concrete usage bullet.
 Do not claim CUA, Rust, TypeScript, model training, or researcher collaboration unless the payload can support that claim; put unsupported JD terms in suggestedSkillsByCategory only.
@@ -154,7 +159,7 @@ In the cover letter, follow the Cover letter rules: open on the CUA/eval/agent f
 
   devops: `ROLE FOCUS — DevOps, platform engineering, and reliability:
 Prioritize delivery automation, CI/CD, infrastructure as code, containers and orchestration, cloud platforms, observability, incident response, SLOs/availability, pipeline security, and collaboration with development teams when the payload supports it.
-Structure claimedSkillsByCategory using domains that match the posting (Cloud platforms, Containers & orchestration, CI/CD & GitOps, IaC, Scripting, Observability, Security) only with evidenced skills.
+Structure claimedSkillsByCategory as a broad technical inventory (Languages, Cloud platforms, Containers & orchestration, CI/CD & GitOps, IaC, Scripting, Observability, Security, Data Stores) using evidenced skills. Put JD-critical tools first; do not drop the rest of the payload stack.
 Surface measurable platform outcomes (deployment frequency, lead time, change failure rate, uptime, MTTR, cost, latency) only when the payload supports the number.
 Do not invent certifications or on-call leadership.
 In the cover letter, follow the Cover letter rules, opening on reliability and delivery rather than agents/eval unless the JD is also an AI role.`,
