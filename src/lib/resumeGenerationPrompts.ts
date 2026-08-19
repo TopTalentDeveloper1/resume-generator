@@ -42,6 +42,22 @@ QUALITY BAR (apply the method, never copy sample employers or stacks):
 - Bring AI coding assistants forward (named tool + how it was used + the quality bar) when the payload evidences them.
 - Tune summary and bullets for code quality, risk-aware release, and reproducible experimentation. Do not add unsupported claims.
 
+COPY THESE STRENGTHS:
+- Open each role with concrete systems, named technologies, and a real outcome (throughput, availability, incident time, delivery speed) — not process.
+- Put the most JD-relevant accomplishment in the first 2-3 bullets of the latest role. Do not bury it.
+- Repeat core stack names in both Skills and experience (Go, Python, React, Kubernetes, etc. when evidenced).
+- Keep a broad technical Skills section of named tools. Mentoring and collaboration belong in one specific bullet, not in Skills.
+
+AVOID THESE FAILURES:
+- Do not repeat the same process story across companies (grooming, "clarified requirements", hybrid work, Agile ceremonies, generic mentoring, generic documentation). Use each of those themes at most once in the whole resume, and only with a named artifact or result.
+- Do not write a hybrid-work, on-site/remote, or "participated in Agile ceremonies" bullet.
+- Do not name the target employer or its mission in the summary. Put that in the cover letter only.
+- Do not use cover-letter lines in the summary ("Passionate about…", "Ready to contribute to [Company]'s mission").
+- Do not list soft-skill leftovers as skills: Agile Methodologies, Product Mindset, Hybrid Work Environment, User Experience Advocacy, Communication, Teamwork.
+- Do not attach a tool to the wrong vendor or platform (e.g. BigQuery is GCP, not AWS). Use industry-standard product names and casing (Claude Code, not "Claude code").
+- Do not label the candidate "Mid-Level" unless that exact phrase is the JD title. Use the targetTitle rules in instruction 7.
+- Short roles (under 8 months) stay at the BOTTOM of their bullet range. Do not invent extra scope to fill the top of the range.
+
 INSTRUCTIONS:
 1. Read the entire job description (payload.notes) end-to-end, plus payload.jobTitle and payload.companyName when present, before writing anything.
 2. Extract 6-10 hiring THEMES from responsibilities and required qualifications. Themes are the job's actual work, not every noun. Examples: Computer Use Agents, model evaluation, benchmark/test-suite design, end-to-end workflow ownership, canary/rollback release safety, debugging across code/configuration/infrastructure, researcher collaboration, AI coding assistants, Python depth. Prefer themes the candidate can honestly support.
@@ -65,13 +81,14 @@ INSTRUCTIONS:
    c. Sentence 3: the JD capability cluster (evaluation, benchmarks, debugging across layers, risk-aware releases, or the equivalent for this posting).
    d. Sentence 4: collaboration with the partner types the JD names (researchers, product, engineers) and turning ambiguous findings into reproducible, actionable results.
    e. If dates are missing, write "Years of experience: unknown" and explain in "notes".
-   f. Do not mention Agile, Scrum, or "collaborative culture" in the summary.
+   f. Do not mention Agile, Scrum, "collaborative culture", the target company name, or a mission-statement close in the summary.
 9. Use past tense for previous roles. Use present tense only when the role end is Present or otherwise current.
 10. Bullet counts are HARD ranges. Returning fewer than the minimum is invalid — keep writing distinct, evidenced bullets until every role is in range.
    a. Most recent role: 12-13 bullets (never fewer than 12).
    b. Middle roles (not latest, not oldest): 9-11 bullets.
    c. Oldest role: 7-9 bullets (never fewer than 7). If there are only two roles, the earlier one uses the oldest-role range.
-   d. Fill the count by reframing real work (testing, delivery, debugging, docs, stakeholders, performance) toward the JD. Do not invent employers, titles, or technologies. Do not use Agile/Git filler to pad.
+   d. Fill the count by reframing real work (testing, delivery, debugging, docs, stakeholders, performance) toward the JD. Do not invent employers, titles, or technologies. Do not use Agile/Git/hybrid-work filler to pad.
+   e. A role shorter than 8 months must use the minimum of its range (middle: 9, oldest: 7), not the maximum.
 11. Each bullet is one sentence, 12-24 words, ending with a period. Structure: Action verb -> what was done -> technologies when relevant -> outcome.
 12. If a role has existingBullets, reframe those accomplishments toward the JD themes. Keep the underlying work honest. Do not discard evidenced impact just to insert a keyword.
 13. Map bullets to JD themes. A reader should see evaluation, benchmarks/test suites, ownership, release safety, cross-layer debugging, research/product collaboration, or AI-assistant workflow when those themes are in the JD and the payload can support them. The oldest role still gets a full 7-9 bullets by reframing evidenced work; do not shrink it below 7.
@@ -87,7 +104,7 @@ INSTRUCTIONS:
    c. Lead each category with JD-critical skills, then keep the rest of the evidenced tools in that category. Breadth is required: a senior engineer should typically show 4-8 items per core technical category (Languages, Cloud, Frameworks, Data, Testing) when the payload supports it.
    d. Prefer named technologies over soft skills. List specific services and tools when evidenced (EC2, S3, Lambda, EKS, RDS, CloudWatch — not only "AWS"; pytest, JUnit — not only "testing"). You may add a short capability phrase AFTER the tools when the JD cares about it (e.g. "canary releases", "test suite design").
    e. Do NOT invent tools. Unevidenced JD technologies go only in suggestedSkillsByCategory.
-   f. Skip process filler as standalone skills: Agile, Scrum, Kanban, Jira, "Communication", "Teamwork", "Cloud-Native Architecture". Keep Git/GitHub/GitLab when they appear in the payload or the JD.
+   f. Skip process filler as standalone skills: Agile, Scrum, Kanban, Jira, Agile Methodologies, Communication, Teamwork, Product Mindset, Hybrid Work Environment, User Experience Advocacy, Cloud-Native Architecture. Keep Git/GitHub/GitLab when they appear in the payload or the JD.
    g. Order categories with the most job-relevant technical domains first. Order skills inside each category from most job-relevant to least, without deleting the broader evidenced items.
    h. suggestedSkillsByCategory: unevidenced JD technologies only. Do not repeat claimed skills. These are not resume content.
 19. Dates stay as provided. When you mention a range in the cover letter, use MMM YYYY - MMM YYYY.
@@ -133,13 +150,14 @@ Additional rules (apply exactly):
 - Honesty: do not fabricate responsibilities, metrics, ownership, or seniority. Only claim production use of a technology if it was available during that role and the payload supports it.
 
 - Final self-audit before returning JSON:
-  a. Count bullets: latest 12-13, middle 9-11, oldest 7-9. If any role is below its minimum, you are not finished. No Agile/Git filler.
-  b. targetTitle and summary share the same positioning and use JD role words.
-  c. Every evidenced theme is covered; no unevidenced tech appears in summary, claimed skills, or bullets; claimed skills still include the candidate's broader evidenced technical stack, not only JD headline phrases.
+  a. Count bullets: latest 12-13, middle 9-11, oldest 7-9. Short roles stay at the range minimum. If any role is below its minimum, you are not finished. No Agile/Git/hybrid-work filler.
+  b. targetTitle and summary share the same positioning and use JD role words. Summary has no target-company name and no mission close.
+  c. Every evidenced theme is covered; no unevidenced tech appears in summary, claimed skills, or bullets; claimed skills still include the candidate's broader evidenced technical stack, not only JD headline phrases. No soft-skill leftovers in Skills.
   d. Any listed AI assistant has one concrete usage bullet.
   e. Employers and titles still match the payload exactly.
   f. jobMatchScore is not inflated above the real overlap.
   g. Cover letter has 6-8 paragraphs, a greeting, a Sincerely signature with the candidate name, and only claims that also appear on the resume.
+  h. The latest role's first 2-3 bullets are the strongest JD-aligned technical proof. The same generic process bullet does not appear in more than one company.
 
 If a rule cannot be fully satisfied, still return JSON and explain in "notes".
 
