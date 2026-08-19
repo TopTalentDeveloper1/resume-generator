@@ -60,6 +60,7 @@ import {
 import {
   buildResumeUserMessage,
   isResumeJobTypeId,
+  RESUME_BULLET_COUNTS,
   RESUME_JOB_TYPE_OPTIONS,
   RESUME_SYSTEM_PROMPT,
   type ResumeJobTypeId,
@@ -1029,7 +1030,7 @@ export default function ResumeBuilder() {
         body: JSON.stringify({
           model,
           temperature: 0.4,
-          max_tokens: 3500,
+          max_tokens: 6000,
           response_format: { type: 'json_object' },
           stream: true,
           messages: [
@@ -1152,25 +1153,21 @@ export default function ResumeBuilder() {
             .replace(/^\s+|\s+$/g, '')
             .replace(/\s+/g, ' ')
 
-        // helper: infer seniority from title
-        const inferSeniority = (title?: string) => {
-          if (!title) return 'mid'
-          const t = title.toLowerCase()
-          if (/\b(intern|internship|junior|jr\.)\b/.test(t)) return 'junior'
-          if (/\b(senior|sr\.|lead|principal|manager|director|vp|head|staff)\b/.test(t)) return 'senior'
-          return 'mid'
+        const roleRecency = (item: WorkHistoryItem) => {
+          if (item.end === 'Present' || !item.end) return Number.MAX_SAFE_INTEGER
+          const yearMatch = item.end.match(/\d{4}/)
+          const year = yearMatch ? Number(yearMatch[0]) : 0
+          const monthMatch = item.end.match(/-(\d{1,2})/)
+          const month = monthMatch ? Number(monthMatch[1]) : 0
+          return year * 12 + month
         }
-
-        // helper: desired bullet count range by seniority (minimum 4 for all roles)
-        const targetRangeFor = (seniority: string) => {
-          switch (seniority) {
-            case 'junior':
-              return [4, 6]
-            case 'senior':
-              return [6, 8]
-            default:
-              return [5, 7]
-          }
+        const rolesNewestFirst = [...prev.workHistory].sort((a, b) => roleRecency(b) - roleRecency(a))
+        const latestRoleId = rolesNewestFirst[0]?.id
+        const oldestRoleId = rolesNewestFirst[rolesNewestFirst.length - 1]?.id
+        const maxBulletsForRole = (id: string) => {
+          if (id === latestRoleId) return RESUME_BULLET_COUNTS.latestMax
+          if (rolesNewestFirst.length > 1 && id === oldestRoleId) return RESUME_BULLET_COUNTS.olderMax
+          return RESUME_BULLET_COUNTS.middleMax
         }
 
         // Clean bullets returned by the AI — remove fragments before they reach the UI.
@@ -1201,17 +1198,14 @@ export default function ResumeBuilder() {
           })
         }
 
-        // Trim to max bullet count for the role (based on title seniority).
-        const normalizeCount = (bullets: string[], title?: string) => {
-          const [, maxCount] = targetRangeFor(inferSeniority(title))
-          return cleanBullets(bullets).slice(0, maxCount)
+        // Cap by recency (13 / 11 / 9). Do not trim by job title seniority.
+        const normalizeCount = (bullets: string[], roleId: string) => {
+          return cleanBullets(bullets).slice(0, maxBulletsForRole(roleId))
         }
 
-        // deduplicate and normalize bullets for each company
-        // use a globalSeen set to avoid repeating semantically identical bullets across companies
+        // Deduplicate within a role only. Cross-role exact-match dropping
+        // was shrinking older companies (e.g. 10 / 8 / 3).
         const normalize = (s: string) => sanitizeText(s).toLowerCase()
-
-        const globalSeen = new Set<string>()
 
         const workHistory = prev.workHistory.map((item) => {
           const next = parsed.workHistory?.find((entry: { id: string }) => entry.id === item.id)
@@ -1222,33 +1216,12 @@ export default function ResumeBuilder() {
           for (const raw of incoming.map((b: string) => (b ?? '').trim()).filter(Boolean)) {
             const b = sanitizeText(raw)
             const key = normalize(b)
-
-            if (localSeen.has(key) || globalSeen.has(key)) {
-              // attempt a light role-based variation if possible (do not invent companies)
-              if (item.title) {
-                // only add role prefix if the bullet doesn't already appear role-prefixed
-                if (!/^as a\s+/i.test(b)) {
-                  const rolePrefix = `As a ${item.title}, `
-                  const modified = rolePrefix + b.charAt(0).toLowerCase() + b.slice(1)
-                  const modKey = normalize(modified)
-                  if (!localSeen.has(modKey) && !globalSeen.has(modKey)) {
-                    localSeen.add(modKey)
-                    globalSeen.add(modKey)
-                    deduped.push(modified)
-                    continue
-                  }
-                }
-              }
-              // skip duplicate if no safe variation can be produced
-              continue
-            }
-
+            if (localSeen.has(key)) continue
             localSeen.add(key)
-            globalSeen.add(key)
             deduped.push(b)
           }
 
-          const finalBullets = normalizeCount(deduped.length > 0 ? deduped : item.bullets, item.title)
+          const finalBullets = normalizeCount(deduped.length > 0 ? deduped : item.bullets, item.id)
           return {
             ...item,
             bullets: finalBullets,
