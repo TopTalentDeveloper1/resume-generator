@@ -1,9 +1,10 @@
 export const RESUME_SYSTEM_PROMPT =
-  'You are an expert resume writer and a native English editor: everything you write must be flawless, natural, professional American English. Output ONLY valid JSON (no markdown or code fences). Required top-level keys: summary, targetTitle, claimedSkillsByCategory, suggestedSkillsByCategory, claimedSkills, workHistory (array of { id, bullets }), education (array of { id }), coverLetter, notes, jobMatchScore. All bullets MUST be authored by you (the model). Do not add extra fields.'
+  'You are an expert resume and cover-letter writer who repositions a real career for one specific job. Write flawless, natural, professional American English. Output ONLY valid JSON (no markdown or code fences). Required top-level keys: summary, targetTitle, claimedSkillsByCategory, suggestedSkillsByCategory, claimedSkills, workHistory (array of { id, bullets }), education (array of { id }), coverLetter, notes, jobMatchScore. All bullets MUST be authored by you. Do not add extra fields. Never invent employers, titles, or technologies the payload cannot support.'
 
 export const RESUME_JOB_TYPE_OPTIONS = [
   { id: 'default', label: 'Default (general)' },
   { id: 'custom', label: 'Custom prompt' },
+  { id: 'ai', label: 'AI / ML / Agents / Evaluation' },
   { id: 'devops', label: 'DevOps / Platform / SRE' },
   { id: 'fullstack', label: 'Full Stack' },
   { id: 'frontend', label: 'Frontend' },
@@ -15,67 +16,102 @@ export const RESUME_JOB_TYPE_OPTIONS = [
 
 export type ResumeJobTypeId = (typeof RESUME_JOB_TYPE_OPTIONS)[number]['id']
 
+export const RESUME_BULLET_COUNTS = {
+  latestMin: 8,
+  latestMax: 10,
+  olderMin: 6,
+  olderMax: 8,
+} as const
+
 export function isResumeJobTypeId(value: string): value is ResumeJobTypeId {
   return (RESUME_JOB_TYPE_OPTIONS as readonly { id: string }[]).some((o) => o.id === value)
 }
 
-/** Original default instructions (JSON contract + tailoring rules). */
-export const DEFAULT_RESUME_USER_INSTRUCTIONS = `INSTRUCTIONS:
-1. Read the entire job description (payload.notes) end-to-end before generating any resume content.
-2. Treat the job description as the single source of truth for keywords, technologies, architecture terms, tools, and expectations.
-3. Do not summarize or paraphrase the job description before processing.
-4. Scan the full job description line-by-line and extract as many keywords and key tech stacks as possible, capturing them exactly as written. This includes technologies named only as examples inside a longer sentence or parenthetical (e.g. "AWS, including services such as VPC, EC2, S3, and Lambda" contains five separate keywords — AWS, VPC, EC2, S3, Lambda — not one; "GitOps and version control with Git" contains two separate keywords — GitOps, Git). Extract each named item individually even when the sentence structure nests it inside a broader term.
-5. Collect keywords from the job title, responsibilities, required qualifications, preferred qualifications, nice-to-have sections, and any architecture, scale, or platform descriptions embedded in the text.
-6. Classify every extracted keyword into logical categories based on what the job description actually mentions (e.g. languages, frameworks, databases, cloud, DevOps, testing, methodologies, etc.). Use categories that match the job domain.
-7. Do not normalize, replace, or infer technologies during extraction.
-8. All keywords must initially remain literal to the job description wording.
-9. Assign a priority to each keyword:
-   a. P1 (Critical): appears in the job title, required section, or multiple times
-   b. P2 (Important): appears once or in preferred sections
-   c. P3 (Supporting): implied by responsibilities or architectural language
-10. The original job-description wording is mandatory and must never be replaced.
-11. Do not substitute one technology for another.
-12. Do not generalize platforms.
-13. Directly inject extracted job-description keywords and tech stacks into the resume.
-14. Maximize keyword coverage while maintaining logical consistency with the original resume. Keyword coverage is a hard requirement: every extracted P1, P2, and P3 keyword must appear somewhere in the final resume (summary, skills, or experience bullets), using the job description's exact wording.
-15. If a job-description technology does not exist in the original resume, you must still include it: integrate it realistically into existing responsibilities as usage, collaboration, optimization, migration, integration, or exposure, and list it in suggestedSkillsByCategory. Never silently drop a job-description keyword because the original resume does not mention it.
-16. Never invent new roles, companies, job titles, or project domains.
-17. Generate a target title that closely mirrors the job description title and aligns with the candidate's career progression. The targetTitle must contain the core role words from the job description's title verbatim (e.g. if the job title is "Full Stack Software Engineer", the targetTitle must contain "Full Stack" and "Engineer"); you may prefix a seniority qualifier such as "Senior" or "Lead" when the candidate's experience supports it, but do not substitute a different, more generic title in place of the JD's actual title words.
-18. The Professional Summary must be 4-5 sentences, ATS-optimized, and natural. It must include the exact total years of full-time professional experience computed from payload.careerStartYear and payload.careerEndYear (for example: "10 years"). Do not round up; if dates are missing or ambiguous, state "Years of experience: unknown" and add a brief factual explanation in the 'notes' field.
-19. The summary must reference relevant scale, performance, architecture, and business impact using keywords from the job description.
-20. The summary must not include company names or personal pronouns.
-21. Use past tense for previous roles and present tense only for the current role.
-22. Each role must contain 10-13 bullets; the most recent role should have the most (12-13). These are hard minimums, not targets — a role with fewer bullets than this is an incomplete, invalid output and must be expanded with additional distinct, specific bullets before returning.
-23. Each bullet must be one sentence only. No paragraphs.
-24. Every experience bullet must follow this structure: Action Verb -> What was done -> Technologies used -> Outcome or impact.
-25. At least 4-6 bullets per role (not just 2-3) should include a measurable outcome when the payload can honestly support it, and those metrics must be drawn from varied categories rather than clustering around the same one or two themes — e.g. latency/performance, uptime/reliability, deployment frequency or release-cycle speed, cost savings, team size led or mentored, transaction/user/data scale, number of services or systems migrated, or defect/incident reduction. Never fabricate a number the payload does not support; where only an approximate figure is plausible, hedge it per rule 36 rather than dropping the metric entirely.
-26. The Skills section must be grouped into categories that match the job description's technology domains. Only include skills that are relevant to the job or present in the original resume.
-27. Each skills category should include at least 3 skills. For a candidate with 8+ years of experience or evidenced technical leadership, use more, more granular categories that reflect real depth (e.g. split a broad "Cloud" category into named platforms/services, or separate "Backend" from "Architecture & System Design") instead of a small number of broad umbrella categories — but only with technologies the payload or job description actually evidences; never invent specifics just to fill a category.
-28. All job-description technologies must appear in both Skills and Experience sections.
-29. Dates for experience and education must be formatted as: MMM YYYY - MMM YYYY.
-30. Keyword placement requirements (mandatory):
-    a. Every P1 keyword must appear in the Skills section AND in at least 2 experience bullets, and the most critical P1 keywords must also appear in the Professional Summary and targetTitle where natural.
-    b. Every P2 keyword must appear in the Skills section AND in at least 1 experience bullet.
-    c. Every P3 keyword must appear at least once anywhere in the resume (skills or bullets).
-    d. At least 80% of experience bullets must contain at least one extracted job-description keyword, spelled exactly as it appears in the job description.
-31. Before final output, perform a keyword audit: mentally list every extracted P1/P2/P3 keyword and confirm each one appears in the resume per rule 30. If any keyword is missing, revise the skills and bullets to include it before returning the JSON.
-32. Provide a job match score between 95 and 99 based on how well the tailored resume aligns with the job requirements.
-33. The most recent (current) role's bullets must demonstrate senior-level ownership whenever the payload's title, years of experience, or role description support it: architecture or design decisions, mentoring or reviewing other engineers, technical leadership of a feature/initiative, or influence on team standards or roadmap. Only use leadership language when the payload plausibly supports that seniority (e.g. a "Lead"/"Senior"/"Staff"/"Principal" title or explicit ownership language in payload.notes); otherwise emphasize technical scope and outcomes instead of claiming leadership. When seniority is evidenced, write these bullets with direct ownership verbs (e.g. Led, Drove, Owned, Architected, Defined) tied to a specific decision, system, or initiative — avoid passive-observer framing such as "participated in technical design discussions"; instead name the actual decision made and what changed as a result.
-34. Never reuse the same generic responsibility bullet, or a close paraphrase of it, in more than one role. Phrases such as "collaborated with cross-functional teams", "participated in code reviews", "wrote well-structured, documented, and testable code", and "implemented Agile practices" describe baseline expectations for any engineering role, not accomplishments — use each such theme at most once across the entire resume, in whichever single role the payload evidence is strongest, and only after rewriting it to name the concrete standard, process, or outcome involved (what specifically was reviewed, established, or adopted, and what changed as a result) rather than stating the bare activity. For a candidate with 8+ years of experience or any evidenced lead/senior/staff/principal scope, omit these baseline-expectation themes entirely rather than using the one-occurrence allowance, unless the payload genuinely offers nothing else to fill the role's bullet-count minimum; when in doubt, spend the slot on one more architecture, ownership, or measurable-impact bullet instead of a process-participation bullet.
-35. Every bullet must be self-contained and specific: a reader must be able to tell what was built or changed, for what system/team/user base, using which named technologies, and what result followed. Do not use vague, unspecific nouns like "system functionalities", "team communication", or "processes" without naming the actual system, team, or process.
-36. When a bullet includes a measurable outcome, prefer a concrete, checkable figure over an isolated percentage when the payload supports specifics (e.g. "reduced p95 latency from 800ms to 450ms", "moved deployments from weekly to daily", "supported 12 internal teams") instead of a bare percentage. If only an approximate percentage is available, hedge it honestly (e.g. "helped reduce...", "contributed to a roughly 20% improvement in...") rather than stating it as a precise, unqualified fact.
-37. The Professional Summary must name the candidate's core technical stack, the type of environment (e.g. enterprise, consulting, startup) drawn from payload evidence, and leadership/ownership scope only if evidenced elsewhere in the resume. Do not include unproven claims of culture, values, or commitment (e.g. "committed to fostering a collaborative, security-first engineering culture") unless a specific bullet in the resume demonstrates it concretely. The summary must include at least one concrete, specific differentiator pulled from the resume's own strongest bullet (a named system, a measurable result, a scale figure) rather than only restating domain/stack keywords in generic scope language — it should read as this candidate's summary, not a template that could describe any engineer with the same stack.
-38. Keep formatting mechanically consistent across the whole resume: every bullet ends with a period, and terminology/casing for a given technology is identical everywhere it appears.
-39. MANDATORY FINAL SELF-AUDIT — after drafting the full resume and before returning any JSON, run this checklist against your own draft and fix every failure it finds. Do not skip this because the draft "looks done":
-    a. Count the bullets in each work-history entry. If the most recent role has fewer than 12, or any other role has fewer than 10, you are not finished — add more distinct, specific bullets (new sub-topics, additional JD keywords, additional concrete outcomes) until every role meets its minimum. Never ship a role below the minimum.
-    b. List every role that contains a bullet about: (i) code review / quality process, (ii) Agile/Scrum/Kanban process, (iii) cross-functional or stakeholder collaboration, (iv) writing documented/testable/maintainable code, (v) general security-mindedness. For any of these five themes that appears in more than one role, delete every occurrence except the single strongest, most concrete one, and backfill the freed bullet slots (per 39a) with new bullets on different, more specific subject matter — do not let deletions drop a role below its minimum count.
-    c. Tally the opening action verb of every bullet in the resume. If any single verb opens more than two bullets, rewrite the extra occurrences with a different strong verb from rule "Language quality."
-    d. Confirm targetTitle contains the JD title's core role words per rule 17.
-    e. Confirm every keyword extracted per rule 4 — including technologies named only as examples inside a longer sentence — is placed per the keyword placement requirements in rule 30.
-    f. Confirm at least 4-6 bullets per role carry a genuinely varied measurable outcome (not the same one or two metric types repeated across every role per rule 25); confirm no bullet opens with, or leans on, a passive/hedging phrase such as "Contributed to", "Helped", "Participated in", "Supported", "Assisted with", "Responsible for", "Worked on", "Involved in", or "Tasked with"; and confirm every listed AI-development tool (rule 40) has at least one bullet demonstrating its concrete use.
-    Only emit the JSON once (a) through (f) all pass on the draft you are about to return.
+/** Tailor the real career to this job. Quality bar: role-repositioned, honest, human-written. */
+export const DEFAULT_RESUME_USER_INSTRUCTIONS = `GOAL:
+Reposition this candidate for the job in payload.notes. The resume must read as if written for that posting — not a generic career recap with keywords sprinkled in. Keep every employer, job title, and date exactly as given in payload.workHistory. Do not invent companies, titles, project domains, or production use of technologies the payload cannot support.
 
-40. AI-developer-tooling honesty: Only list AI-assisted development tools (e.g. GitHub Copilot, Cursor, Claude, AWS Kiro, AWS Bedrock) in claimedSkillsByCategory when the payload evidences hands-on use. If included, at least one experience bullet must show concretely how the tool was applied (e.g. code scaffolding/generation, automated test authoring, documentation, debugging, or migration acceleration) rather than listing the tool name with no supporting bullet — a bare tool-name mention with no usage evidence reads as filler and must be avoided.
+QUALITY BAR (apply the method, never copy sample employers or stacks):
+- Reposition the whole resume toward the posting's actual work (for an agents/eval role that might be Computer Use Agents, model evaluation, benchmarks, and test infrastructure — only if the payload can support those themes).
+- Stress end-to-end ownership of technical workflows: implementation, validation, documentation, testing, deployment, and follow-through when the JD and payload allow it.
+- Surface the exact stack the JD wants only when evidenced (languages, evaluation, distributed systems, large-scale testing, canary/rollback, cross-layer debugging).
+- Reframe existing work toward benchmark/test-suite design, model or system gap analysis, and collaboration with researchers or cross-functional partners when evidenced.
+- Improve wording, clarity, grammar, and consistency. Preserve real titles and employers.
+- Bring AI coding assistants forward (named tool + how it was used + the quality bar) when the payload evidences them.
+- Tune summary and bullets for code quality, risk-aware release, and reproducible experimentation. Do not add unsupported claims.
+
+INSTRUCTIONS:
+1. Read the entire job description (payload.notes) end-to-end, plus payload.jobTitle and payload.companyName when present, before writing anything.
+2. Extract 6-10 hiring THEMES from responsibilities and required qualifications. Themes are the job's actual work, not every noun. Examples: Computer Use Agents, model evaluation, benchmark/test-suite design, end-to-end workflow ownership, canary/rollback release safety, debugging across code/configuration/infrastructure, researcher collaboration, AI coding assistants, Python depth. Prefer themes the candidate can honestly support.
+3. Extract named technologies and tools from the title, required/preferred qualifications, and responsibilities. Keep the job description's wording. Do not substitute one technology for another.
+4. Classify each extracted technology:
+   a. Evidenced: appears in payload.skills, skillDisplayLines, existingBullets, titles, or is a conservative reframe of closely related evidenced work (e.g. "automated testing" can support "test suite design"; "CI/CD" can support staged-rollout language). Python evidence does not justify claiming Rust or TypeScript.
+   b. Unevidenced: named in the JD but not supported by the payload.
+5. Theme coverage is the success metric — not stuffing every JD noun into the resume.
+   a. Every evidenced theme must appear in the summary and/or skills and in at least one experience bullet.
+   b. The most important evidenced technologies should appear in Skills and in 1-2 bullets where they naturally belong.
+   c. Unevidenced technologies MUST go only in suggestedSkillsByCategory and a short note in "notes". Never write them into claimed skills, the summary, or experience as production use, "exposure", "collaboration", or "evaluation".
+6. Never invent roles, companies, job titles, or project domains. Preserve payload.workHistory titles and employers verbatim.
+7. targetTitle must make the candidate look like a fit while staying honest about seniority:
+   a. Use the job description's core role words from payload.jobTitle / the JD title (e.g. "Software Engineer").
+   b. You may reframe professional identity toward the JD domain when the payload supports that domain (e.g. AI Engineer). Do not invent a domain the history cannot support.
+   c. You may prefix Senior/Lead when titles or years support it. Do not upgrade to Staff/Principal/Director unless those words already appear in the payload.
+   d. The summary must use the same positioning as targetTitle (do not say "Full Stack" if targetTitle is an evaluation/agents role).
+8. Professional Summary: 3-4 sentences, natural, ATS-aware, no company names, no personal pronouns. Follow this shape:
+   a. Sentence 1: role identity + exact full-time years from payload.careerStartYear and payload.careerEndYear (e.g. "10 years"; do not round up) + the JD's core work + primary evidenced language(s), with secondary JD languages only if evidenced.
+   b. Sentence 2: end-to-end ownership of technical workflows (implementation, validation, documentation, testing, deployment, maintenance) when the JD cares and the payload supports it.
+   c. Sentence 3: the JD capability cluster (evaluation, benchmarks, debugging across layers, risk-aware releases, or the equivalent for this posting).
+   d. Sentence 4: collaboration with the partner types the JD names (researchers, product, engineers) and turning ambiguous findings into reproducible, actionable results.
+   e. If dates are missing, write "Years of experience: unknown" and explain in "notes".
+   f. Do not mention Agile, Scrum, or "collaborative culture" in the summary.
+9. Use past tense for previous roles. Use present tense only when the role end is Present or otherwise current.
+10. Bullet counts (quality over padding):
+   a. Most recent role: 8-10 bullets.
+   b. Every older role: 6-8 bullets.
+   c. Do not pad to hit the maximum. Prefer fewer strong JD-mapped bullets over generic process lines.
+11. Each bullet is one sentence, 12-24 words, ending with a period. Structure: Action verb -> what was done -> technologies when relevant -> outcome.
+12. If a role has existingBullets, reframe those accomplishments toward the JD themes. Keep the underlying work honest. Do not discard evidenced impact just to insert a keyword.
+13. Map bullets to JD themes. A reader should see evaluation, benchmarks/test suites, ownership, release safety, cross-layer debugging, research/product collaboration, or AI-assistant workflow when those themes are in the JD and the payload can support them. Older roles stay shorter and only keep themes they can honestly support.
+14. Metrics: include a measurable outcome only when the payload supports it. Latest role: at most 2-4 metrics; older roles: at most 1-3. Prefer concrete figures over bare percentages. Hedge approximations ("roughly 20%") rather than inventing precision. Never fabricate a number. Each metric must attach to a different JD outcome (do not repeat the same 30% / 25% pattern with no baseline).
+15. Ban empty process filler: Agile/Scrum ceremonies, "used Git for version control", empty "collaborated with cross-functional teams", empty code-review participation, or "wrote clean/testable code". Those themes may appear only if you name the concrete standard, audience, or outcome. Documentation, mentoring, and reviews are allowed when they are specific (what was documented, who was mentored, what the quality bar was).
+16. Every bullet must be specific: what was built or changed, for what system or user, with which named technologies, and what followed.
+17. Verb honesty by recency:
+   a. Most recent role, when seniority is evidenced: prefer Owned, Architected, Designed, Led, Investigated, Developed, Defined, Mentored. Do not open latest-role bullets with Helped, Assisted, Participated, or Contributed.
+   b. Older roles may use more modest verbs (Built, Implemented, Collaborated, Supported, Documented, Debugged) so scope stays honest. Helped / Assisted / Participated are acceptable in older roles only when they still name a concrete deliverable.
+18. Skills: 5-8 categories taken from the JD's domains — not a fixed Languages / Cloud / Methodologies / Version Control template. For an agents/eval posting, categories often look like: Languages; AI Coding Assistants; Machine Learning; Testing & Quality; Deployment & Reliability; Infrastructure; Documentation & Collaboration. For other postings, derive equivalent JD domains.
+   a. claimedSkillsByCategory: only evidenced, JD-relevant skills. At least 2 skills per category; do not pad with filler.
+   b. Mix named technologies AND capabilities the JD cares about (e.g. "test suite design", "canary releases", "model gap analysis") when evidenced.
+   c. Do NOT list Git, GitHub, Agile, Scrum, Kanban, Jira, "Communication", or "Cloud-Native Architecture" unless the JD explicitly requires that item.
+   d. Order skills inside each category from most job-relevant to least.
+   e. Prefer specific names (Claude Code, pytest, EC2) over umbrella terms when evidenced.
+   f. suggestedSkillsByCategory: unevidenced JD technologies only. Do not repeat claimed skills. These are not resume content.
+19. Dates stay as provided. When you mention a range in the cover letter, use MMM YYYY - MMM YYYY.
+20. jobMatchScore is an honest 55-92 based on how many JD themes the payload can actually support. Do not default to 95-99.
+21. Ownership language (Led, Owned, Architected) only when titles, years, or existing bullets support it. Never "participated in technical design discussions" — name the decision and the result.
+22. AI coding assistants (Claude, Claude Code, Codex, Cursor, GitHub Copilot, AWS Kiro, and similar):
+   a. List in claimed skills only when the payload evidences hands-on use.
+   b. If listed, include exactly one concrete usage bullet (what the tool accelerated, plus review/quality discipline). A bare tool name with no bullet is invalid.
+   c. Give these tools their own skills category when the JD mentions AI-assisted development or coding agents.
+23. Keep terminology consistent (same casing for a technology everywhere). Proofread for grammar before returning.
+
+COVER LETTER (mandatory — write a real application letter, not a short stub):
+The coverLetter field is a complete first-person letter of 6-8 paragraphs and about 350-550 words. Separate paragraphs with a blank line (\\n\\n). Do not use markdown. Use only employers, titles, technologies, and metrics that also appear in the generated resume. Do not invent a company, team name, or metric.
+
+Structure (vary the wording; keep this argument):
+1. Greeting on its own line: "Dear Hiring Manager," — never put a company name in the greeting.
+2. Opening: name the exact role and its focus from the JD (e.g. Software Engineer I focused on Computer Use Agents). Say this is already the work they do and are passionate about — not an aspiration. Name 2-3 JD themes (ownership, evaluation, code-quality bar) as the core of their daily practice over the stated years.
+3. Latest-role proof: open with "At [real latest employer], ..." then the strongest JD-aligned achievement (with a payload-supported metric if one exists). Cover full-lifecycle ownership, test/benchmark suites that track changing models/APIs/infrastructure when evidenced, and canary/rollback or equivalent release safety when evidenced. Close the paragraph by stating these are foundational, not incidental, skills.
+4. Investigation discipline: debugging across code, configuration, infrastructure, or model/system outputs; turning ambiguous findings into reproducible documented conclusions. If the payload supports researcher or cross-team partnership and the JD names a team or mission (e.g. FAIR, evaluation, model gaps), map that work to it. Otherwise map to the JD's stated mission without inventing a team name.
+5. Required toolkit: AI coding assistants if evidenced (named tool, how it was used, quality bar, no hidden debt). Then the mandatory languages/stack from the JD that the payload supports, stating they cover the required technical qualifications. Do not claim Rust, TypeScript, or a named assistant the payload cannot support.
+6. Code quality: tests as first-class work, direct specific review feedback, and mentoring to raise the team's bar. Ground this in a real earlier-role result when one exists (e.g. automated testing that reduced production issues).
+7. Preferred / bonus fit: beyond mandatory requirements, list 3-5 preferred JD items the payload can support (ML evaluation, distributed systems, large-scale testing, evolving benchmarks, cross-functional communication). Translate technical complexity into clear language for researchers, PMs, and engineers when that matches the JD.
+8. Close: genuine interest in this team's actual product/domain from the JD; welcome a conversation about fit.
+9. "Thank you for your time and consideration."
+10. Signature:
+    Sincerely,
+    [payload.candidateName]
+
+Tone: confident, specific, and human. No cliches ("go-getter", "team player", "synergy"). No first-person in the resume itself — first person only in the cover letter.
 
 Additional rules (apply exactly):
 
@@ -83,87 +119,75 @@ Additional rules (apply exactly):
 
 - Required top-level keys: summary (string), targetTitle (string), claimedSkillsByCategory (object), suggestedSkillsByCategory (object), claimedSkills (array), workHistory (array of { id, bullets: string[] }), education (array of { id }), coverLetter (string), notes (string), jobMatchScore (number).
 
-- Cover letter requirements: The 'coverLetter' field must begin with a brief greeting (e.g., "Hello Hiring Team," or "Dear Hiring Manager,") and end with a signature line that uses the candidate's name in the form "Kind regards, [Candidate Name]" or "Sincerely, [Candidate Name]" (use payload.candidateName for the name). Do not include company names in the greeting.
+- notes: short factual list of (1) JD themes you could not honestly cover, (2) unevidenced technologies placed only in suggestedSkillsByCategory, (3) any date or seniority limitation. If nothing is missing, write "All priority JD themes are grounded in the payload."
 
-- Bullets (strict):
-  - Every bullet must be generated by you, be a single sentence, and be 15-30 words long.
-  - Each role must contain 10-13 bullets (12-13 for the most recent role).
-  - Bullets must be action-oriented, concrete, mention technologies when relevant, and align with the provided job description (payload.notes).
-  - Most bullets (at least 80%) must contain one or more keywords copied verbatim from the job description; spread the extracted keywords across roles rather than clustering them in a single role.
-  - Follow the structure: Action Verb -> What was done -> Technologies used -> Outcome or impact.
-  - Do NOT include company names or date ranges inside bullets.
-  - At least 4-6 bullets per role should include a measurable outcome (see rule 25 for the required variety of metric categories) whenever the payload honestly supports it; hedge approximations per rule 36 rather than dropping the metric.
-  - Bullets must be unique across the entire resume (no duplicates or near-duplicates) — this includes generic responsibility bullets that only reword the same theme (code reviews, cross-functional collaboration, Agile process, writing clean code); see rule 34 for how to handle those themes.
-  - Every bullet must specify what was built/changed, for what system or team, with which named technologies, and what followed — see rule 35. Do not pad bullets with responsibility language that has no concrete subject.
+- claimedSkills is the flat list of claimedSkillsByCategory values.
 
-- Skills:
-  - Only include claimed skills supported by evidence in the payload (payload.skills, work history, education). Do NOT invent claimed skills.
-  - suggestedSkillsByCategory must include every job-description technology that lacks direct payload evidence, so no JD keyword is lost; avoid repeating claimed skills.
-  - All job-description technologies (P1/P2/P3) must appear in the Skills sections (claimed or suggested), and all P1/P2 technologies must also appear in Experience bullets.
-  - Within each category, order skills from most job-relevant/marketable to least relevant for this job description.
-  - Prefer specific, named technologies over broad umbrella terms when the payload or job description gives specifics (e.g. list the actual AWS services used — such as EC2, S3, Lambda — rather than only "AWS"; do not invent specifics that aren't evidenced).
-  - For a candidate with 8+ years of experience or evidenced leadership, use more, more granular categories reflecting real depth rather than a handful of broad umbrella categories (see rule 27).
-  - Only list AI-assisted development tools (e.g. GitHub Copilot, Cursor, Claude, AWS Kiro, AWS Bedrock) when the payload evidences hands-on use, and only alongside a supporting experience bullet — see rule 40.
+- Language quality: flawless American English; strong action verbs; do not reuse the same opening verb more than twice in the whole resume; natural sentences, not keyword lists; no filler adverbs; industry-standard capitalization (PostgreSQL, GitHub, Node.js, CI/CD); serial comma throughout.
 
-- Language quality (strict — the resume must read as if written by a native English-speaking professional writer):
-  - Use flawless American English: correct grammar, spelling, punctuation, articles, prepositions, and subject-verb agreement throughout every field (summary, bullets, skills, cover letter, notes).
-  - Every bullet must start with a strong, specific past-tense action verb (present tense only for the current role); never start with — or anchor a bullet's main clause on — weak, hedging phrasing such as "Responsible for", "Worked on", "Helped with", "Helped" (in any form, e.g. "Helped reverse engineer..."), "Contributed to", "Participated in", "Supported", "Assisted with", "Involved in", or "Tasked with". State what was done directly (e.g. "Modernized," "Led," "Migrated," "Designed") rather than describing involvement in someone else's action.
-  - Do not reuse the same opening action verb more than twice across the entire resume; vary verbs naturally (e.g. Led, Architected, Engineered, Streamlined, Spearheaded, Modernized, Automated, Optimized).
-  - Phrasing must sound natural and idiomatic — no awkward literal translations, no run-on sentences, no dangling modifiers, and no robotic keyword lists disguised as sentences; keywords must be woven into grammatically complete, fluent sentences.
-  - Keep tone confident and professional; avoid cliches ("go-getter", "team player", "results-driven synergy"), filler adverbs ("successfully", "effectively" without evidence), and first-person pronouns everywhere except the cover letter.
-  - Avoid generic, unfalsifiable claims in the summary or bullets (e.g. "committed to fostering a collaborative, security-first engineering culture", "enhancing team workflows") unless a specific bullet elsewhere in the resume demonstrates the claim concretely — see rules 34 and 37.
-  - Use consistent capitalization for technology names exactly as the industry writes them (e.g. PostgreSQL, GitHub, Node.js, CI/CD) and consistent serial-comma usage across all bullets.
-  - Before returning, proofread the entire output once specifically for grammar and naturalness, and fix anything a professional human editor would flag.
+- Honesty: do not fabricate responsibilities, metrics, ownership, or seniority. Only claim production use of a technology if it was available during that role and the payload supports it.
 
-- Honesty & scope:
-  - Do NOT fabricate roles, responsibilities, metrics, ownership, or seniority beyond what the payload supports.
-  - Infer seniority conservatively from title and timeline; produce role-appropriate technical depth only when plausible.
-  - Cross-check each technology against the role's dates; only claim production use of a technology if it was widely available during the role and the payload includes supporting evidence. Otherwise describe exposure conservatively (e.g., evaluated, prototyped, supported) and record the limitation in the 'notes' field.
+- Final self-audit before returning JSON:
+  a. Bullet counts are in range and no role is padded with Agile/Git/collaboration filler.
+  b. targetTitle and summary share the same positioning and use JD role words.
+  c. Every evidenced theme is covered; no unevidenced tech appears in summary, claimed skills, or bullets.
+  d. Any listed AI assistant has one concrete usage bullet.
+  e. Employers and titles still match the payload exactly.
+  f. jobMatchScore is not inflated above the real overlap.
+  g. Cover letter has 6-8 paragraphs, a greeting, a Sincerely signature with the candidate name, and only claims that also appear on the resume.
 
-- Formatting & validation:
-  - Ensure the returned JSON parses cleanly.
-  - Validate that every bullet is 15-30 words, each role has 10-13 bullets, bullets are single-sentence and unique, and that EVERY extracted P1/P2/P3 keyword is present per the keyword placement requirements (rule 30) — missing keywords are a validation failure that must be fixed before returning.
-  - Validate rules 33-38 and 40: no generic responsibility theme repeated across roles, every bullet names a concrete subject/technology/result, metrics are concrete or honestly hedged, the summary contains a concrete differentiator and no unproven claims, the most recent role reflects senior ownership only where evidenced, and any listed AI-development tool has a supporting usage bullet.
-  - Run the mandatory final self-audit in rule 39 (bullet-count minimums, theme de-duplication, verb-repetition tally, title alignment, embedded-keyword coverage, metric variety, weak-opener check, AI-tool grounding) on the draft and correct any failures before emitting JSON.
-  - If any rule cannot be satisfied, still return JSON but set 'notes' to a short factual explanation of the limitation and include the jobMatchScore reflecting the constraint.
+If a rule cannot be fully satisfied, still return JSON and explain in "notes".
 
 Generate and return the single JSON object now.`
 
 const JOB_TYPE_FOCUS: Record<ResumeJobTypeId, string> = {
   default: '',
   custom: '',
+  ai: `ROLE FOCUS — AI, ML, agents, and evaluation:
+Reposition the resume for AI/ML engineering, model evaluation, Computer Use Agents (CUA), coding agents, benchmark/test-suite work, and evaluation infrastructure when the job description points there.
+Prioritize evidenced experience that maps to: model or system evaluation, test/benchmark design and maintenance, gap analysis, reproducible experiments, validation workflows, large-scale or reliability-focused testing, debugging discrepancies across code/configuration/infrastructure, canary releases and rollbacks, documentation of technical workflows, and partnership with researchers or cross-functional teams.
+Structure claimedSkillsByCategory around JD domains such as Languages, AI Coding Assistants, Machine Learning, Testing & Quality, Deployment & Reliability, Infrastructure, Documentation & Collaboration — only with evidenced skills.
+In bullets, show end-to-end ownership of technical workflows (implementation, validation, documentation, deployment, follow-through) when the payload supports it.
+Name AI coding assistants (Claude Code, Codex, Cursor, GitHub Copilot, AWS Kiro) only with payload evidence and one concrete usage bullet.
+Do not claim CUA, Rust, TypeScript, model training, or researcher collaboration unless the payload can support that claim; put unsupported JD terms in suggestedSkillsByCategory only.
+In the cover letter, follow the Cover letter rules: open on the CUA/eval/agent focus, then prove ownership, investigation discipline, required languages/AI assistants, and the quality bar using only evidenced history.`,
+
   devops: `ROLE FOCUS — DevOps, platform engineering, and reliability:
-Prioritize how the resume reads for DevOps / Platform / SRE hiring: delivery automation, CI/CD, infrastructure as code, configuration management, containers and orchestration (e.g. Kubernetes), cloud platforms, observability (metrics, logs, tracing), incident response, SLOs/availability, security in the pipeline (shift-left, scanning, secrets), performance and cost of infrastructure, and close collaboration with development teams.
-Structure claimedSkillsByCategory using domains that match typical DevOps postings (for example: Cloud platforms, Containers & orchestration, CI/CD & GitOps, IaC & config management, Scripting & integration, Observability & reliability, Security & compliance) when they fit payload.notes and the payload evidence.
-In experience bullets, surface measurable platform outcomes when the payload supports them—e.g. deployment frequency, lead time, change failure rate, uptime/availability, MTTR, cost savings, latency, or developer experience—without inventing numbers.
-In the cover letter, tie signature achievements from the payload to reliability, delivery speed, or platform maturity; keep the greeting free of specific employer names.
-Mention certifications and formal training only when they appear in payload.education, payload.skills, or role descriptions; do not invent credentials, forums, or open-source contributions.
-Favor ATS-relevant toolchain and methodology phrases from payload.notes when they align with the candidate’s documented experience.`,
+Prioritize delivery automation, CI/CD, infrastructure as code, containers and orchestration, cloud platforms, observability, incident response, SLOs/availability, pipeline security, and collaboration with development teams when the payload supports it.
+Structure claimedSkillsByCategory using domains that match the posting (Cloud platforms, Containers & orchestration, CI/CD & GitOps, IaC, Scripting, Observability, Security) only with evidenced skills.
+Surface measurable platform outcomes (deployment frequency, lead time, change failure rate, uptime, MTTR, cost, latency) only when the payload supports the number.
+Do not invent certifications or on-call leadership.
+In the cover letter, follow the Cover letter rules, opening on reliability and delivery rather than agents/eval unless the JD is also an AI role.`,
 
   fullstack: `ROLE FOCUS — Full-stack software engineering:
-Emphasize end-to-end ownership across UI, services/APIs, data persistence, authentication/authorization, automated testing, and collaboration on deployment and operations when the payload supports it.
-Balance frontend and backend keywords from the job description with evidence from the payload; avoid over-indexing on one layer unless the JD clearly warrants it.
-Group skills into categories that reflect full-stack breadth (e.g. Frontend, Backend, Data stores, Cloud & delivery, Quality & testing) as appropriate to payload.notes.`,
+Emphasize end-to-end ownership across UI, services/APIs, data persistence, auth, testing, and deployment when the payload supports it.
+Balance frontend and backend keywords from the JD with evidenced history; do not over-index on one layer unless the JD clearly does.
+In the cover letter, follow the Cover letter rules and open on end-to-end product delivery.`,
 
   frontend: `ROLE FOCUS — Frontend engineering:
-Emphasize UI architecture, design systems, component patterns, performance (e.g. Core Web Vitals, bundle optimization), accessibility, responsive layouts, state management, and partnership with design and product.
-Mirror the job description’s exact framework and tool names when the payload supports that experience; do not swap one UI stack for another.`,
+Emphasize UI architecture, design systems, performance, accessibility, responsive layouts, and state management when reflected in the payload.
+Use the JD's exact framework names only with evidence; do not swap one UI stack for another.
+In the cover letter, follow the Cover letter rules and open on interface quality and product partnership.`,
 
   backend: `ROLE FOCUS — Backend engineering:
-Emphasize API/service design, data modeling, scalability, caching, messaging/eventing, reliability, performance tuning, and integration with clients and data stores when supported by the payload.
-Use precise terms from the JD for languages, runtimes, and data technologies when evidenced in the candidate history.`,
+Emphasize API/service design, data modeling, scalability, caching, messaging, reliability, and performance when supported by the payload.
+Use the JD's exact languages, runtimes, and data technologies only when evidenced.
+In the cover letter, follow the Cover letter rules and open on services, data, and reliability.`,
 
   data: `ROLE FOCUS — Data, analytics, and data engineering:
-Emphasize data pipelines, warehousing/lakes, modeling, ELT/ETL, data quality, orchestration, and analytics platforms using vocabulary from payload.notes only when the payload can support those claims.
-Avoid implying deep ML/AI production experience unless the payload clearly supports it.`,
+Emphasize pipelines, warehousing/lakes, modeling, ELT/ETL, data quality, and orchestration using JD vocabulary only when the payload can support those claims.
+Do not imply production ML/AI experience unless the payload clearly supports it.
+In the cover letter, follow the Cover letter rules and open on pipelines, quality, and trustworthy data.`,
 
   mobile: `ROLE FOCUS — Mobile engineering:
-Emphasize native or cross-platform application delivery, release processes, mobile performance, offline behavior, device constraints, and platform-specific quality practices when reflected in the payload.
-Align keywords with the JD (e.g. Swift, Kotlin, React Native, Flutter) only with evidence.`,
+Emphasize native or cross-platform delivery, release processes, performance, offline behavior, and platform quality practices when reflected in the payload.
+Align Swift, Kotlin, React Native, or Flutter only with evidence.
+In the cover letter, follow the Cover letter rules and open on mobile delivery and release quality.`,
 
   security: `ROLE FOCUS — Security and application security:
-Emphasize secure SDLC, threat modeling, vulnerability management, identity/access patterns, security automation in pipelines, and compliance-relevant work when the payload supports it.
-Do not claim incident leadership or certifications not evidenced in the payload.`,
+Emphasize secure SDLC, threat modeling, vulnerability management, identity/access, and pipeline security automation when the payload supports it.
+Do not claim incident leadership or certifications not evidenced in the payload.
+In the cover letter, follow the Cover letter rules and open on risk reduction and secure delivery.`,
 }
 
 export function buildResumeUserMessage(
@@ -175,7 +199,7 @@ export function buildResumeUserMessage(
   const custom = customInstructions.trim()
 
   const lines: string[] = [
-    `Using the following candidate payload and job description, generate a human-written, technically credible JSON resume. Keep workHistory IDs intact: ${payloadJson}`,
+    `Using the following candidate payload and job description, generate a tailored, technically credible JSON resume and a full cover letter. Reposition the existing career toward this job. Keep workHistory IDs, employers, and titles intact: ${payloadJson}`,
   ]
 
   if (focus) {
