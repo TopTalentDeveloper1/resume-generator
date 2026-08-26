@@ -59,6 +59,8 @@ export type AppliedJobResumeSnapshot = {
   summary: string
   skills: string[]
   skillDisplayLines?: string[]
+  /** Job-description technologies that were not supported by candidate evidence and were excluded from the resume. */
+  skillGaps?: string[]
   workHistory: Array<{
     id: string
     company: string
