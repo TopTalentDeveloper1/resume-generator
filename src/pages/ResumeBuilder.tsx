@@ -60,7 +60,6 @@ import {
 import {
   buildResumeUserMessage,
   isResumeJobTypeId,
-  RESUME_BULLET_COUNTS,
   RESUME_JOB_TYPE_OPTIONS,
   RESUME_SYSTEM_PROMPT,
   type ResumeJobTypeId,
@@ -92,6 +91,8 @@ type ResumeDraft = {
   skills: string[]
   // Optional display lines for grouped skills like "Frontend: React, Vue"
   skillDisplayLines?: string[]
+  // JD technologies without candidate evidence. Shown as a gap report, never exported as resume skills.
+  skillGaps?: string[]
   workHistory: WorkHistoryItem[]
   education: EducationItem[]
   coverLetter: string
@@ -498,6 +499,7 @@ export default function ResumeBuilder() {
     summary: d.summary,
     skills: d.skills,
     ...(d.skillDisplayLines && d.skillDisplayLines.length > 0 ? { skillDisplayLines: d.skillDisplayLines } : {}),
+    ...(d.skillGaps && d.skillGaps.length > 0 ? { skillGaps: d.skillGaps } : {}),
     workHistory: d.workHistory,
     education: d.education,
     coverLetter: d.coverLetter,
@@ -1002,6 +1004,8 @@ export default function ResumeBuilder() {
       careerEndYear,
       summary: draft.summary,
       skills: draft.skills,
+      skillDisplayLines: draft.skillDisplayLines,
+      skillGaps: draft.skillGaps,
       workHistory: draft.workHistory.map((item) => ({
         id: item.id,
         company: item.company,
@@ -1009,6 +1013,7 @@ export default function ResumeBuilder() {
         start: item.start,
         end: item.end,
         location: item.location,
+        bullets: item.bullets,
       })),
       education: draft.education,
       notes,
@@ -1029,8 +1034,8 @@ export default function ResumeBuilder() {
         },
         body: JSON.stringify({
           model,
-          temperature: 0.4,
-          max_tokens: 6000,
+          temperature: 0.1,
+          max_tokens: 5000,
           response_format: { type: 'json_object' },
           stream: true,
           messages: [
@@ -1059,6 +1064,7 @@ export default function ResumeBuilder() {
       let fullContent = ''
       let tokenCount = 0
       let buffer = '' // accumulates across chunk boundaries
+      let finishReason: string | null = null
 
       while (true) {
         const { done, value } = await reader.read()
@@ -1076,7 +1082,9 @@ export default function ResumeBuilder() {
           if (data === '[DONE]') continue
           try {
             const event = JSON.parse(data)
-            const delta = event.choices?.[0]?.delta?.content
+            const choice = event.choices?.[0]
+            const delta = choice?.delta?.content
+            if (choice?.finish_reason) finishReason = choice.finish_reason
             if (delta) {
               fullContent += delta
               tokenCount++
@@ -1089,27 +1097,50 @@ export default function ResumeBuilder() {
       }
       setGeneratingTokens(tokenCount)
 
+      if (finishReason === 'length') {
+        throw new Error('The generated resume exceeded the response limit. Please shorten the job description and try again.')
+      }
+
       const parsed = JSON.parse(fullContent || '{}')
       if (import.meta.env.DEV) {
         console.log('[ResumeBuilder] OpenAI JSON response', parsed)
       }
 
+      const valuesFromCategories = (value: unknown): string[] => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return []
+        return Object.values(value as Record<string, unknown>)
+          .filter((items): items is string[] => Array.isArray(items))
+          .flat()
+          .map((item) => String(item ?? '').trim())
+          .filter(Boolean)
+      }
+      const claimedTechnologySkills = valuesFromCategories(parsed.claimedSkillsByCategory)
+      const suggestedTechnologySkills = valuesFromCategories(parsed.suggestedSkillsByCategory)
+      const accountedTechnologies = new Set(
+        [...claimedTechnologySkills, ...suggestedTechnologySkills].map((item) => item.toLowerCase()),
+      )
+      const extractedTechnologies = Array.isArray(parsed.jobDescriptionTechnologies)
+        ? parsed.jobDescriptionTechnologies.map((item: unknown) => String(item ?? '').trim()).filter(Boolean)
+        : []
+      const unaccountedTechnologies = extractedTechnologies.filter(
+        (item: string) => !accountedTechnologies.has(item.toLowerCase()),
+      )
+      if (unaccountedTechnologies.length > 0) {
+        throw new Error(
+          `Generation omitted required job technologies: ${unaccountedTechnologies.join(', ')}. Please generate again.`,
+        )
+      }
+
       // helper to build display lines from categorized objects
-      // merges claimed and suggested categories into lines like:
-      // Category: claimed1, claimed2; suggested: suggested1, suggested2
-      const buildDisplayLinesFromCategories = (
-        claimed: Record<string, string[]> = {},
-        suggested: Record<string, string[]> = {},
-      ) =>
-        Object.keys({ ...claimed, ...suggested })
-          .filter((k) => ((claimed[k] ?? []).length > 0) || ((suggested[k] ?? []).length > 0))
+      // Suggested technologies are gaps and must never be rendered as resume skills.
+      const buildDisplayLinesFromCategories = (claimed: Record<string, string[]> = {}) =>
+        Object.keys(claimed)
+          .filter((k) => (claimed[k] ?? []).length > 0)
           .map((k) => {
             const claimedItems = (claimed[k] ?? []).map((s) => (s ?? '').trim()).filter(Boolean)
-            const suggestedItems = (suggested[k] ?? []).map((s) => (s ?? '').trim()).filter(Boolean)
-            // merge claimed and suggested items, claimed first, deduplicated preserving order
             const seen = new Set<string>()
             const merged: string[] = []
-            for (const it of [...claimedItems, ...suggestedItems]) {
+            for (const it of claimedItems) {
               const key = it.toLowerCase()
               if (!seen.has(key)) {
                 seen.add(key)
@@ -1127,23 +1158,14 @@ export default function ResumeBuilder() {
         if (parsed.claimedSkillsByCategory && typeof parsed.claimedSkillsByCategory === 'object') {
           // prefer categorized response
           const cat = parsed.claimedSkillsByCategory as Record<string, string[]>
-          const suggestedCat = parsed.suggestedSkillsByCategory && typeof parsed.suggestedSkillsByCategory === 'object'
-            ? (parsed.suggestedSkillsByCategory as Record<string, string[]>)
-            : {}
           flatSkills = Array.from(new Set((Object.values(cat) ?? []).flat().map((s) => (s ?? '').trim()).filter(Boolean)))
-          skillDisplayLines = buildDisplayLinesFromCategories(cat, suggestedCat)
+          skillDisplayLines = buildDisplayLinesFromCategories(cat)
         } else if (Array.isArray(parsed.claimedSkills)) {
           // fallback: model returned flat claimedSkills
           flatSkills = parsed.claimedSkills.map((s: string) => (s ?? '').trim()).filter(Boolean)
         } else if (Array.isArray(parsed.skills)) {
           // legacy fallback
           flatSkills = parsed.skills.map((s: string) => (s ?? '').trim()).filter(Boolean)
-        }
-
-        // if we didn't get categorized claimed skills but have suggested categories, show them
-        if (!skillDisplayLines && parsed.suggestedSkillsByCategory && typeof parsed.suggestedSkillsByCategory === 'object') {
-          const suggestedOnly = parsed.suggestedSkillsByCategory as Record<string, string[]>
-          skillDisplayLines = buildDisplayLinesFromCategories({}, suggestedOnly)
         }
 
         // helper to sanitize text returned from the model
@@ -1153,21 +1175,25 @@ export default function ResumeBuilder() {
             .replace(/^\s+|\s+$/g, '')
             .replace(/\s+/g, ' ')
 
-        const roleRecency = (item: WorkHistoryItem) => {
-          if (item.end === 'Present' || !item.end) return Number.MAX_SAFE_INTEGER
-          const yearMatch = item.end.match(/\d{4}/)
-          const year = yearMatch ? Number(yearMatch[0]) : 0
-          const monthMatch = item.end.match(/-(\d{1,2})/)
-          const month = monthMatch ? Number(monthMatch[1]) : 0
-          return year * 12 + month
+        // helper: infer seniority from title
+        const inferSeniority = (title?: string) => {
+          if (!title) return 'mid'
+          const t = title.toLowerCase()
+          if (/\b(intern|internship|junior|jr\.)\b/.test(t)) return 'junior'
+          if (/\b(senior|sr\.|lead|principal|manager|director|vp|head|staff)\b/.test(t)) return 'senior'
+          return 'mid'
         }
-        const rolesNewestFirst = [...prev.workHistory].sort((a, b) => roleRecency(b) - roleRecency(a))
-        const latestRoleId = rolesNewestFirst[0]?.id
-        const oldestRoleId = rolesNewestFirst[rolesNewestFirst.length - 1]?.id
-        const maxBulletsForRole = (id: string) => {
-          if (id === latestRoleId) return RESUME_BULLET_COUNTS.latestMax
-          if (rolesNewestFirst.length > 1 && id === oldestRoleId) return RESUME_BULLET_COUNTS.olderMax
-          return RESUME_BULLET_COUNTS.middleMax
+
+        // Keep enough bullets for keyword coverage while respecting the prompt's 6-10 range.
+        const targetRangeFor = (seniority: string) => {
+          switch (seniority) {
+            case 'junior':
+              return [6, 8]
+            case 'senior':
+              return [8, 10]
+            default:
+              return [7, 9]
+          }
         }
 
         // Clean bullets returned by the AI — remove fragments before they reach the UI.
@@ -1198,14 +1224,17 @@ export default function ResumeBuilder() {
           })
         }
 
-        // Cap by recency (13 / 11 / 9). Do not trim by job title seniority.
-        const normalizeCount = (bullets: string[], roleId: string) => {
-          return cleanBullets(bullets).slice(0, maxBulletsForRole(roleId))
+        // Trim to max bullet count for the role (based on title seniority).
+        const normalizeCount = (bullets: string[], title?: string) => {
+          const [, maxCount] = targetRangeFor(inferSeniority(title))
+          return cleanBullets(bullets).slice(0, maxCount)
         }
 
-        // Deduplicate within a role only. Cross-role exact-match dropping
-        // was shrinking older companies (e.g. 10 / 8 / 3).
+        // deduplicate and normalize bullets for each company
+        // use a globalSeen set to avoid repeating semantically identical bullets across companies
         const normalize = (s: string) => sanitizeText(s).toLowerCase()
+
+        const globalSeen = new Set<string>()
 
         const workHistory = prev.workHistory.map((item) => {
           const next = parsed.workHistory?.find((entry: { id: string }) => entry.id === item.id)
@@ -1216,12 +1245,33 @@ export default function ResumeBuilder() {
           for (const raw of incoming.map((b: string) => (b ?? '').trim()).filter(Boolean)) {
             const b = sanitizeText(raw)
             const key = normalize(b)
-            if (localSeen.has(key)) continue
+
+            if (localSeen.has(key) || globalSeen.has(key)) {
+              // attempt a light role-based variation if possible (do not invent companies)
+              if (item.title) {
+                // only add role prefix if the bullet doesn't already appear role-prefixed
+                if (!/^as a\s+/i.test(b)) {
+                  const rolePrefix = `As a ${item.title}, `
+                  const modified = rolePrefix + b.charAt(0).toLowerCase() + b.slice(1)
+                  const modKey = normalize(modified)
+                  if (!localSeen.has(modKey) && !globalSeen.has(modKey)) {
+                    localSeen.add(modKey)
+                    globalSeen.add(modKey)
+                    deduped.push(modified)
+                    continue
+                  }
+                }
+              }
+              // skip duplicate if no safe variation can be produced
+              continue
+            }
+
             localSeen.add(key)
+            globalSeen.add(key)
             deduped.push(b)
           }
 
-          const finalBullets = normalizeCount(deduped.length > 0 ? deduped : item.bullets, item.id)
+          const finalBullets = normalizeCount(deduped.length > 0 ? deduped : item.bullets, item.title)
           return {
             ...item,
             bullets: finalBullets,
@@ -1231,12 +1281,22 @@ export default function ResumeBuilder() {
         return {
           ...prev,
           summary: parsed.summary ? sanitizeText(parsed.summary) : prev.summary,
-            skills: Array.isArray(flatSkills) && flatSkills.length > 0 ? flatSkills : prev.skills,
-            skillDisplayLines,
-            coverLetter: parsed.coverLetter ? sanitizeText(parsed.coverLetter) : prev.coverLetter,
+          skills: Array.isArray(flatSkills) && flatSkills.length > 0 ? flatSkills : prev.skills,
+          skillDisplayLines: skillDisplayLines ?? prev.skillDisplayLines,
+          skillGaps: suggestedTechnologySkills,
+          coverLetter: parsed.coverLetter ? sanitizeText(parsed.coverLetter) : prev.coverLetter,
           workHistory,
         }
       })
+      if (suggestedTechnologySkills.length > 0) {
+        toast(
+          `Resume generated with ${suggestedTechnologySkills.length} unsupported job requirement${
+            suggestedTechnologySkills.length === 1 ? '' : 's'
+          } listed in the skill gap report.`,
+        )
+      } else {
+        toast.success('Resume generated with all extracted technologies accounted for.')
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to generate content.'
       toast.error(message)
@@ -2285,6 +2345,26 @@ export default function ResumeBuilder() {
             <p className="mt-3 text-xs text-slate-400">Downloads go to your browser's Downloads folder.</p>
           )}
         </section>
+
+        {draft.skillGaps && draft.skillGaps.length > 0 && (
+          <section className="ui-card border-amber-400/30 lg:col-span-2">
+            <h2 className="text-base font-semibold text-amber-100">Job requirement gaps</h2>
+            <p className="mt-1 text-xs text-amber-200/70">
+              These technologies appear in the job description but are not evidenced by your profile. They are not
+              included in the exported resume.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {draft.skillGaps.map((skill) => (
+                <span
+                  key={skill}
+                  className="rounded-full border border-amber-300/25 bg-amber-400/10 px-2.5 py-1 text-xs text-amber-100"
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="ui-card lg:col-span-2">
           <h2 className="text-base font-semibold text-white">Summary</h2>
