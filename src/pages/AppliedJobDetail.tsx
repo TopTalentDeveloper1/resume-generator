@@ -91,7 +91,7 @@ const sanitizeFilePart = (value: string, fallback: string) => {
   if (!trimmed) return fallback
   return trimmed
     .replace(/[\s]+/g, '_')
-    .replace(/[^\w\-]+/g, '')
+    .replace(/[^\w-]+/g, '')
     .slice(0, 80) || fallback
 }
 
@@ -680,6 +680,25 @@ export default function AppliedJobDetail() {
                   </span>
                 ))}
               </div>
+            )}
+
+            {entry.resume_snapshot?.skillGaps && entry.resume_snapshot.skillGaps.length > 0 && (
+              <section className="rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
+                <h2 className="text-sm font-semibold text-amber-100">Job requirement gaps</h2>
+                <p className="mt-1 text-xs text-app-fg-muted">
+                  Excluded from the resume because candidate evidence was not available.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {entry.resume_snapshot.skillGaps.map((skill) => (
+                    <span
+                      key={`${entry.id}-gap-${skill}`}
+                      className="rounded-full border border-amber-300/25 bg-amber-400/10 px-2.5 py-1 text-[11px] text-amber-100"
+                    >
+                      {skill}
+                    </span>
+                  ))}
+                </div>
+              </section>
             )}
 
             <Modal
