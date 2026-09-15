@@ -31,15 +31,11 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  HeadingLevel,
   Packer,
   Paragraph,
   TabStopType,
-  Table,
-  TableCell,
-  TableLayoutType,
-  TableRow,
   TextRun,
-  WidthType,
 } from 'docx'
 import { useAuth } from '@/hooks/useAuth'
 import { CustomSelect } from '@/shared/ui/CustomSelect'
@@ -53,6 +49,7 @@ import {
   updateAppliedJob,
 } from '@/lib/supabase/repositories'
 import { buildResumePdfBlob } from '@/lib/resumePdf'
+import { canonicalizeSkillCategories, canonicalizeSkillList } from '@/lib/skillCanonical'
 import { getResumeTheme } from '@/lib/resumeStyles'
 import {
   getResumeHeaderLayout,
@@ -88,6 +85,12 @@ type EducationItem = {
 
 type ResumeDraft = {
   summary: string
+  /**
+   * JD-aligned headline title produced by the model (prompt rule 17). Used as the resume
+   * header title so the strongest ATS keyword — the job title — matches the posting.
+   * Falls back to the profile's static `role_title` when absent.
+   */
+  targetTitle?: string
   skills: string[]
   // Optional display lines for grouped skills like "Frontend: React, Vue"
   skillDisplayLines?: string[]
@@ -131,13 +134,6 @@ const workModeLabel = (value?: WorkHistoryItem['workMode']) => {
   }
 }
 
-const buildCoverLetter = (name: string, role: string, location: string) => {
-  const fullName = name.trim() || 'Candidate'
-  const headline = role.trim() || 'professional'
-  const city = location.trim() || 'your area'
-  return `Hello Hiring Team,\n\nI’m ${fullName}, a ${headline} based in ${city}. I’m excited to share my resume for your review. My background includes delivering measurable results, collaborating across teams, and building solutions that drive impact.\n\nI’d love the opportunity to contribute to your organization. Thank you for your time and consideration.\n\nSincerely,\n${fullName}`
-}
-
 const buildInitialDraft = (
   _profile: ReturnType<typeof useAuth>['profile'],
   companies: ReturnType<typeof useAuth>['companies'],
@@ -166,44 +162,6 @@ const buildInitialDraft = (
       location: education.location ?? '',
     })),
     coverLetter: '',
-  }
-}
-
-const buildMockResume = (prev: ResumeDraft, profile: ReturnType<typeof useAuth>['profile']): ResumeDraft => {
-  const fullName = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ').trim()
-  const role = profile?.role_title?.trim() || 'Full Stack Engineer'
-  const location = profile?.location?.trim() || 'Remote'
-  const summary = `Full-stack engineer specializing in product delivery, modern web architecture, and scalable APIs. Known for translating ambiguous requirements into reliable releases, improving performance, and mentoring teams while maintaining strong UX, accessibility, and measurable business impact.`
-  const skills = [
-    'React',
-    'TypeScript',
-    'Node.js',
-    'PostgreSQL',
-    'REST APIs',
-    'GraphQL',
-    'AWS',
-    'CI/CD',
-  ]
-  const defaultBullets = (title: string, company: string) => [
-    `Led end-to-end delivery for ${company} as ${title}, aligning product, design, and engineering to ship reliable features that improved activation, retention, and accessibility while meeting aggressive launch timelines.`,
-    `Designed scalable APIs and data models that reduced latency and error rates, introducing caching, pagination, and observability practices that kept services stable under peak load and rapid growth conditions.`,
-    `Built responsive React interfaces with TypeScript, component libraries, and testing, raising UI quality, performance, and accessibility scores while simplifying maintenance through shared patterns and documentation.`,
-    `Partnered with stakeholders to translate ambiguous requirements into clear milestones, writing technical specs, estimating effort, and managing risks so delivery stayed predictable and aligned with business outcomes.`,
-    `Automated CI/CD pipelines and infrastructure checks to accelerate releases, improve rollback safety, and shorten feedback loops, enabling the team to ship small, frequent improvements with confidence.`,
-    `Implemented security and privacy best practices, including input validation, auth flows, and data governance, ensuring compliance while protecting customer information across internal tools and public-facing experiences.`,
-    `Mentored engineers through code reviews, pairing, and architecture sessions, fostering stronger engineering standards, knowledge sharing, and a culture of ownership and continuous improvement.`,
-    `Tracked impact with analytics dashboards and experiment frameworks, using data to refine features, prioritize backlog items, and communicate results clearly to leadership and cross-functional partners.`,
-  ]
-
-  return {
-    ...prev,
-    summary,
-    skills,
-    coverLetter: prev.coverLetter?.trim() || buildCoverLetter(fullName, role, location),
-    workHistory: prev.workHistory.map((item) => ({
-      ...item,
-      bullets: defaultBullets(item.title || 'role', item.company || 'team'),
-    })),
   }
 }
 
@@ -497,6 +455,7 @@ export default function ResumeBuilder() {
 
   const buildResumeSnapshotForSave = (d: ResumeDraft) => ({
     summary: d.summary,
+    ...(d.targetTitle && d.targetTitle.trim() ? { targetTitle: d.targetTitle.trim() } : {}),
     skills: d.skills,
     ...(d.skillDisplayLines && d.skillDisplayLines.length > 0 ? { skillDisplayLines: d.skillDisplayLines } : {}),
     ...(d.skillGaps && d.skillGaps.length > 0 ? { skillGaps: d.skillGaps } : {}),
@@ -1000,6 +959,7 @@ export default function ResumeBuilder() {
     const careerEndYear = endYears.length > 0 ? Math.max(...endYears) : undefined
     const payload = {
       candidateName: buildCandidateFullName(profile),
+      jobTitle: jobTitle.trim(),
       careerStartYear,
       careerEndYear,
       summary: draft.summary,
@@ -1034,8 +994,15 @@ export default function ResumeBuilder() {
         },
         body: JSON.stringify({
           model,
-          temperature: 0.1,
-          max_tokens: 5000,
+          // The GPT-5 family are reasoning models: they reject `temperature` outright and
+          // require `max_completion_tokens` in place of `max_tokens`. Reasoning tokens are
+          // charged against this same ceiling before a single visible token is emitted, so it
+          // must sit well clear of the visible JSON size - otherwise the stream ends with
+          // finish_reason 'length' and the parse below throws.
+          max_completion_tokens: 20000,
+          // Luna is the fast/high-volume tier, but this prompt is 44 rules with a multi-step
+          // self-audit, so raise effort to compensate. Valid: none | low | medium | high | xhigh | max.
+          reasoning_effort: 'high',
           response_format: { type: 'json_object' },
           stream: true,
           messages: [
@@ -1053,7 +1020,19 @@ export default function ResumeBuilder() {
 
       if (!response.ok) {
         const errData = await response.json().catch(() => null)
-        const message = errData?.error?.message ?? `OpenAI request failed (${response.status}).`
+        const apiMessage = errData?.error?.message as string | undefined
+        let message: string
+        if (response.status === 429) {
+          message = apiMessage
+            ? `OpenAI rate limit or quota reached: ${apiMessage}`
+            : 'OpenAI rate limit or quota reached. Wait a moment and generate again.'
+        } else if (response.status === 401 || response.status === 403) {
+          message = 'OpenAI rejected the API key. Check VITE_OPENAI_API_KEY in your environment.'
+        } else if (response.status >= 500) {
+          message = `OpenAI is unavailable right now (${response.status}). Try again shortly.`
+        } else {
+          message = apiMessage ?? `OpenAI request failed (${response.status}).`
+        }
         throw new Error(message)
       }
 
@@ -1122,12 +1101,19 @@ export default function ResumeBuilder() {
       const extractedTechnologies = Array.isArray(parsed.jobDescriptionTechnologies)
         ? parsed.jobDescriptionTechnologies.map((item: unknown) => String(item ?? '').trim()).filter(Boolean)
         : []
+      // Deliberately NOT enforced. Rule 46a of the generation prompt excludes the hiring
+      // company's own internal or proprietary platform names from the skills block, because an
+      // outside candidate cannot have used them. Those names still appear in
+      // jobDescriptionTechnologies, so a strict "every extracted technology must be claimed"
+      // check treats correct output as a failure and blocks generation entirely. Log the
+      // difference in dev for visibility and accept the resume.
       const unaccountedTechnologies = extractedTechnologies.filter(
         (item: string) => !accountedTechnologies.has(item.toLowerCase()),
       )
-      if (unaccountedTechnologies.length > 0) {
-        throw new Error(
-          `Generation omitted required job technologies: ${unaccountedTechnologies.join(', ')}. Please generate again.`,
+      if (import.meta.env.DEV && unaccountedTechnologies.length > 0) {
+        console.info(
+          '[ResumeBuilder] job technologies not claimed as skills:',
+          unaccountedTechnologies,
         )
       }
 
@@ -1156,16 +1142,20 @@ export default function ResumeBuilder() {
         let skillDisplayLines: string[] | undefined = undefined
 
         if (parsed.claimedSkillsByCategory && typeof parsed.claimedSkillsByCategory === 'object') {
-          // prefer categorized response
-          const cat = parsed.claimedSkillsByCategory as Record<string, string[]>
-          flatSkills = Array.from(new Set((Object.values(cat) ?? []).flat().map((s) => (s ?? '').trim()).filter(Boolean)))
+          // prefer categorized response.
+          // Canonicalised before anything else reads it, so display lines, the flattened
+          // keyword list, the DOCX/PDF exports and the saved snapshot all share one spelling.
+          // Rule 48 asks the model for this; it does not reliably comply, and casing is a
+          // lookup rather than a judgement call. See lib/skillCanonical.ts.
+          const cat = canonicalizeSkillCategories(parsed.claimedSkillsByCategory as Record<string, string[]>)
+          flatSkills = Array.from(new Set((Object.values(cat) ?? []).flat()))
           skillDisplayLines = buildDisplayLinesFromCategories(cat)
         } else if (Array.isArray(parsed.claimedSkills)) {
           // fallback: model returned flat claimedSkills
-          flatSkills = parsed.claimedSkills.map((s: string) => (s ?? '').trim()).filter(Boolean)
+          flatSkills = canonicalizeSkillList(parsed.claimedSkills as string[])
         } else if (Array.isArray(parsed.skills)) {
           // legacy fallback
-          flatSkills = parsed.skills.map((s: string) => (s ?? '').trim()).filter(Boolean)
+          flatSkills = canonicalizeSkillList(parsed.skills as string[])
         }
 
         // helper to sanitize text returned from the model
@@ -1281,6 +1271,10 @@ export default function ResumeBuilder() {
         return {
           ...prev,
           summary: parsed.summary ? sanitizeText(parsed.summary) : prev.summary,
+          targetTitle:
+            typeof parsed.targetTitle === 'string' && parsed.targetTitle.trim()
+              ? sanitizeText(parsed.targetTitle)
+              : prev.targetTitle,
           skills: Array.isArray(flatSkills) && flatSkills.length > 0 ? flatSkills : prev.skills,
           skillDisplayLines: skillDisplayLines ?? prev.skillDisplayLines,
           skillGaps: suggestedTechnologySkills,
@@ -1298,9 +1292,12 @@ export default function ResumeBuilder() {
         toast.success('Resume generated with all extracted technologies accounted for.')
       }
     } catch (err) {
+      // NEVER touch the draft here. This previously fell back to a hardcoded sample resume,
+      // which silently replaced the user's real content with fictional skills and bullets and
+      // made every API failure - rate limits, quota, bad key, truncation - look indistinguishable
+      // from bad model output. Surface the error and leave what the user had alone.
       const message = err instanceof Error ? err.message : 'Unable to generate content.'
-      toast.error(message)
-      updateDraft((prev) => buildMockResume(prev, profile))
+      toast.error(`${message} Your resume was not changed.`)
     } finally {
       setIsGenerating(false)
     }
@@ -1508,8 +1505,15 @@ export default function ResumeBuilder() {
     }
     const { theme: resumeTheme, headerLayout: resumeHeaderLayoutId } = getActiveResumeStyle()
     const fullName = buildCandidateFullName(profile)
-    const titleLine = profile?.role_title ?? ''
-    const locationLine = profile?.location ?? ''
+    // Prefer the model's JD-aligned target title (prompt rule 17) — job-title match is the
+    // single highest-weighted ATS keyword signal. Fall back to the static profile title.
+    const titleLine = (draft.targetTitle ?? '').trim() || (profile?.role_title ?? '')
+    // "New York, NY 10001" - many ATS parsers key candidate location off a postal code, so
+    // append it to the header line whenever the profile carries one.
+    const locationLine = [profile?.location ?? '', profile?.zip_code ?? '']
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(' ')
     const contactLine = [profile?.phone_number, profile?.email, profile?.linkedin_url]
       .filter((value): value is string => Boolean(value && value.trim()))
       .join(' | ')
@@ -1597,8 +1601,11 @@ export default function ResumeBuilder() {
         alignment: AlignmentType.JUSTIFIED,
         spacing: { after: 30 },
       })
+    // Carries a real outline level so parsers that read document structure detect sections,
+    // instead of falling back to matching the label text visually.
     const sectionHeading = (text: string) =>
       new Paragraph({
+        heading: HeadingLevel.HEADING_2,
         children: [
           new TextRun({
             text,
@@ -1635,115 +1642,60 @@ export default function ResumeBuilder() {
 
     const headerSpacer = new Paragraph({ text: '', spacing: { before: 16, after: 40 } })
 
-    const splitHeader =
+    // Split layout uses right tab stops rather than a two-column table. Name and contact
+    // details must stay in ordinary paragraphs: parsers routinely fail to pull an email or
+    // phone number out of a table cell, which blanks those fields in an ATS profile.
+    const headerRightTabStop = 10080
+    const splitHeaderLine = (
+      left: string,
+      right: string,
+      opts: { leftSize: number; leftBold?: boolean; leftColor?: string; rightSize?: number },
+    ) =>
+      new Paragraph({
+        children: [
+          new TextRun({
+            text: left,
+            bold: opts.leftBold ?? false,
+            size: opts.leftSize,
+            color: opts.leftColor ?? theme.text,
+            font: fontFamily,
+          }),
+          ...(right
+            ? [
+                new TextRun({ text: '\t' }),
+                new TextRun({
+                  text: right,
+                  size: opts.rightSize ?? 20,
+                  color: theme.mutedText,
+                  font: fontFamily,
+                }),
+              ]
+            : []),
+        ],
+        tabStops: [{ type: TabStopType.RIGHT, position: headerRightTabStop }],
+        alignment: AlignmentType.LEFT,
+        spacing: { after: 20 },
+      })
+
+    const splitHeaderChildren =
       resumeHeaderLayoutId === 'split'
-        ? new Table({
-            width: { size: 100, type: WidthType.PERCENTAGE },
-            layout: TableLayoutType.FIXED,
-            borders: {
-              top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-              bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-              left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-              right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-              insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-              insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-            },
-            rows: [
-              new TableRow({
-                children: [
-                  new TableCell({
-                    width: { size: 62, type: WidthType.PERCENTAGE },
-                    borders: {
-                      top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                      bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                      left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                      right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                    },
-                    children: [
-                      new Paragraph({
-                        children: [
-                          new TextRun({
-                            text: fullName,
-                            bold: true,
-                            size: 38,
-                            color: theme.text,
-                            font: fontFamily,
-                          }),
-                        ],
-                        alignment: AlignmentType.LEFT,
-                        spacing: { after: 20 },
-                      }),
-                      ...(titleLine
-                        ? [
-                            new Paragraph({
-                              children: [
-                                new TextRun({
-                                  text: titleLine,
-                                  bold: true,
-                                  size: 23,
-                                  color: theme.mutedText,
-                                  font: fontFamily,
-                                }),
-                              ],
-                              alignment: AlignmentType.LEFT,
-                              spacing: { after: 8 },
-                            }),
-                          ]
-                        : []),
-                    ],
+        ? [
+            splitHeaderLine(fullName, locationLine, { leftSize: 38, leftBold: true }),
+            ...(titleLine || contactLine
+              ? [
+                  splitHeaderLine(titleLine, contactLine, {
+                    leftSize: 23,
+                    leftBold: true,
+                    leftColor: theme.mutedText,
                   }),
-                  new TableCell({
-                    width: { size: 38, type: WidthType.PERCENTAGE },
-                    borders: {
-                      top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                      bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                      left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                      right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                    },
-                    children: [
-                      ...(locationLine
-                        ? [
-                            new Paragraph({
-                              children: [
-                                new TextRun({
-                                  text: locationLine,
-                                  size: 20,
-                                  color: theme.mutedText,
-                                  font: fontFamily,
-                                }),
-                              ],
-                              alignment: AlignmentType.RIGHT,
-                              spacing: { after: contactLine ? 6 : 18 },
-                            }),
-                          ]
-                        : []),
-                      ...(contactLine
-                        ? [
-                            new Paragraph({
-                              children: [
-                                new TextRun({
-                                  text: contactLine,
-                                  size: 20,
-                                  color: theme.mutedText,
-                                  font: fontFamily,
-                                }),
-                              ],
-                              alignment: AlignmentType.RIGHT,
-                              spacing: { after: 18 },
-                            }),
-                          ]
-                        : []),
-                    ],
-                  }),
-                ],
-              }),
-            ],
-          })
-        : null
+                ]
+              : []),
+          ]
+        : []
 
     const headerChildrenBase =
       resumeHeaderLayoutId === 'split'
-        ? [splitHeader, headerSpacer].filter(Boolean)
+        ? [...splitHeaderChildren, headerSpacer]
         : [
             new Paragraph({
               children: [
@@ -1815,23 +1767,29 @@ export default function ResumeBuilder() {
       resumeHeaderLayoutId === 'split' ? [] : [new Paragraph({ text: '', spacing: { before: 16, after: 40 } })]
 
     const sectionChildren = [
-      sectionHeading('SUMMARY'),
+      sectionHeading('PROFESSIONAL SUMMARY'),
       new Paragraph({
         children: buildHighlightedRuns(draft.summary, 21),
         alignment: AlignmentType.JUSTIFIED,
         spacing: { after: 140 },
       }),
-      sectionHeading('TECHNICAL SKILLS'),
-      ...displaySkills.map((line) =>
-        new Paragraph({
-          children: buildHighlightedSkillRuns(line, 20),
-          bullet: { level: 0 },
-          alignment: AlignmentType.LEFT,
-          spacing: { after: 60 },
-        }),
-      ),
-      new Paragraph({ text: '', spacing: { after: 80 } }),
-      sectionHeading('EXPERIENCE'),
+      // Mirrors the PDF guard in resumePdf.ts: a heading with no entries under it reads as a
+      // broken document, so the whole section is omitted when there is nothing to list.
+      ...(displaySkills.some((line) => line.trim())
+        ? [
+            sectionHeading('TECHNICAL SKILLS'),
+            ...displaySkills.map((line) =>
+              new Paragraph({
+                children: buildHighlightedSkillRuns(line, 20),
+                bullet: { level: 0 },
+                alignment: AlignmentType.LEFT,
+                spacing: { after: 60 },
+              }),
+            ),
+            new Paragraph({ text: '', spacing: { after: 80 } }),
+          ]
+        : []),
+      sectionHeading('WORK EXPERIENCE'),
       ...draft.workHistory.flatMap((item) => [
         experienceLine(
           item.title || 'Role',
@@ -1847,22 +1805,22 @@ export default function ResumeBuilder() {
         new Paragraph({ text: '' }),
       ]),
       sectionHeading('EDUCATION'),
-      ...draft.education.map(
-        (edu) =>
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: `${edu.degree} ${edu.field ? `in ${edu.field}` : ''}`.trim(),
-                bold: true,
-                size: 21,
-                color: theme.text,
-                font: fontFamily,
-              }),
-            ],
-            spacing: { after: 40 },
-          }),
-      ),
-      ...draft.education.map((edu) =>
+      // Each entry emits its degree immediately followed by its own school/dates. Emitting all
+      // degrees first and all schools second (the previous shape) left parsers unable to bind a
+      // degree to its institution whenever the candidate had more than one entry.
+      ...draft.education.flatMap((edu) => [
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: `${edu.degree} ${edu.field ? `in ${edu.field}` : ''}`.trim(),
+              bold: true,
+              size: 21,
+              color: theme.text,
+              font: fontFamily,
+            }),
+          ],
+          spacing: { after: 40 },
+        }),
         educationMeta(
           [
             [edu.school, edu.location].filter(Boolean).join(' | '),
@@ -1871,7 +1829,7 @@ export default function ResumeBuilder() {
             .filter(Boolean)
             .join(' | '),
         ),
-      ),
+      ]),
     ]
 
     const doc = new Document({
@@ -1898,34 +1856,15 @@ export default function ResumeBuilder() {
           },
           children: [
             ...headerChildren,
-            new Table({
-              width: { size: 100, type: WidthType.PERCENTAGE },
-              layout: TableLayoutType.FIXED,
-              borders: {
-                top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+            // Header rule drawn as a bordered empty paragraph. This was previously a 1x1
+            // borderless table, which put a table element between the contact block and the
+            // first section — some parsers treat that as a column or section break.
+            new Paragraph({
+              text: '',
+              spacing: { before: 0, after: 0 },
+              border: {
+                bottom: { style: BorderStyle.SINGLE, size: 18, color: theme.text, space: 1 },
               },
-              rows: [
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      width: { size: 100, type: WidthType.PERCENTAGE },
-                      borders: {
-                        top: { style: BorderStyle.SINGLE, size: 18, color: theme.text },
-                        bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                        left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                        right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-                      },
-                      margins: { top: 0, bottom: 0, left: 0, right: 0 },
-                      children: [new Paragraph({ text: '' })],
-                    }),
-                  ],
-                }),
-              ],
             }),
             ...spacerAfterHeader,
             ...sectionChildren,

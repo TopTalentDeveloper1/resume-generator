@@ -33,6 +33,7 @@ type ProfileForm = {
   last_name: string
   role_title: string
   location: string
+  zip_code: string
   linkedin_url: string
   phone_number: string
 }
@@ -54,6 +55,7 @@ const createProfileForm = (profile: Profile): ProfileForm => ({
   last_name: profile.last_name ?? '',
   role_title: profile.role_title ?? '',
   location: profile.location ?? '',
+  zip_code: profile.zip_code ?? '',
   linkedin_url: profile.linkedin_url ?? '',
   phone_number: profile.phone_number ?? '',
 })
@@ -539,7 +541,8 @@ function ProfileFormCard({
       !normalize(profileForm.first_name) ||
       !normalize(profileForm.last_name) ||
       !normalize(profileForm.role_title) ||
-      !normalize(profileForm.location)
+      !normalize(profileForm.location) ||
+      !normalize(profileForm.zip_code)
 
     if (missingPersonalRequired) {
       toastThenEnable('error', 'Please fill all required (*) personal information fields before saving.')
@@ -553,6 +556,7 @@ function ProfileFormCard({
       const missing =
         !normalize(company.company_name) ||
         !normalize(company.title) ||
+        !normalize(company.location) ||
         !normalize(company.work_mode) ||
         !normalize(company.start_date) ||
         (!company.is_current && !normalize(company.end_date))
@@ -566,6 +570,7 @@ function ProfileFormCard({
         !normalize(education.school_name) ||
         !normalize(education.degree) ||
         !normalize(education.field_of_study) ||
+        !normalize(education.location) ||
         !normalize(education.start_date) ||
         (!education.is_current && !normalize(education.end_date))
       if (missing) missingRequiredEducationIndexes.push(index)
@@ -647,6 +652,7 @@ function ProfileFormCard({
       normalize(profileForm.last_name) !== normalize(profile.last_name) ||
       normalize(profileForm.role_title) !== normalize(profile.role_title) ||
       normalize(profileForm.location) !== normalize(profile.location) ||
+      normalize(profileForm.zip_code) !== normalize(profile.zip_code) ||
       normalizeNull(profileForm.linkedin_url) !== normalizeNull(profile.linkedin_url) ||
       normalizeNull(profileForm.phone_number) !== normalizeNull(profile.phone_number)
 
@@ -672,6 +678,7 @@ function ProfileFormCard({
           last_name: profileForm.last_name,
           role_title: profileForm.role_title,
           location: profileForm.location,
+          zip_code: profileForm.zip_code,
           linkedin_url: profileForm.linkedin_url || null,
           phone_number: profileForm.phone_number || null,
         },
@@ -686,7 +693,7 @@ function ProfileFormCard({
           is_current: companyForm.is_current,
           title: companyForm.title || null,
           work_mode: companyForm.work_mode,
-          location: companyForm.location || null,
+          location: companyForm.location,
         })),
         { skipRefresh: true },
       ),
@@ -699,7 +706,7 @@ function ProfileFormCard({
           start_date: educationForm.start_date || null,
           end_date: educationForm.is_current ? null : educationForm.end_date || null,
           is_current: educationForm.is_current,
-          location: educationForm.location || null,
+          location: educationForm.location,
         })),
         { skipRefresh: true },
       ),
@@ -788,6 +795,19 @@ function ProfileFormCard({
                 value={profileForm.location}
                 onChange={handleProfileChange}
                 placeholder="New York, NY"
+                className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
+                required
+              />
+            </label>
+            <label className="text-xs font-medium text-slate-300">
+              Zip code <span className="text-red-400">*</span>
+              <input
+                name="zip_code"
+                value={profileForm.zip_code}
+                onChange={handleProfileChange}
+                placeholder="10001"
+                inputMode="numeric"
+                autoComplete="postal-code"
                 className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
                 required
               />
@@ -968,13 +988,14 @@ function ProfileFormCard({
                     </div>
                   </label>
                   <label className="text-xs font-medium text-slate-300">
-                    Location <span className="text-slate-400">(optional)</span>
+                    Location <span className="text-red-400">*</span>
                     <input
                       name="location"
                       value={companyForms[activeCompanyIndex].location}
                       onChange={(event) => handleCompanyChange(activeCompanyIndex, event)}
                       placeholder="New York, NY"
                       className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
+                      required
                     />
                   </label>
                   <div className="grid gap-3 md:col-span-2 md:grid-cols-2">
@@ -1111,13 +1132,14 @@ function ProfileFormCard({
                     />
                   </label>
                   <label className="text-xs font-medium text-slate-300">
-                    Location <span className="text-slate-400">(optional)</span>
+                    Location <span className="text-red-400">*</span>
                     <input
                       name="location"
                       value={educationForms[activeEducationIndex].location}
                       onChange={(event) => handleEducationChange(activeEducationIndex, event)}
                       placeholder="Boston, MA"
                       className="mt-2 w-full rounded-2xl border border-white/10 bg-slate-900/60 px-4 py-2.5 text-[13px] text-slate-100 focus:border-indigo-400 focus:outline-none"
+                      required
                     />
                   </label>
                   <div className="grid gap-3 md:col-span-2 md:grid-cols-2">

@@ -19,6 +19,7 @@ export interface Database {
           last_name: string | null
           role_title: string | null
           location: string | null
+          zip_code: string | null
           email: string
           linkedin_url: string | null
           phone_number: string | null
@@ -33,6 +34,7 @@ export interface Database {
           last_name?: string | null
           role_title?: string | null
           location?: string | null
+          zip_code?: string | null
           linkedin_url?: string | null
           phone_number?: string | null
           approved_status?: boolean
@@ -45,6 +47,7 @@ export interface Database {
           last_name?: string | null
           role_title?: string | null
           location?: string | null
+          zip_code?: string | null
           email?: string
           linkedin_url?: string | null
           phone_number?: string | null

@@ -5,7 +5,7 @@ import type { ApplicationStatus, Company, Education, Profile } from '../../types
 export type Supabase = SupabaseClient<Database>
 
 const profileColumns =
-  'id, first_name, middle_name, last_name, role_title, location, email, linkedin_url, phone_number, approved_status, role' as const
+  'id, first_name, middle_name, last_name, role_title, location, zip_code, email, linkedin_url, phone_number, approved_status, role' as const
 
 const companyColumns =
   'id, profile_id, company_name, start_date, end_date, title, is_current, work_mode, location' as const
@@ -485,6 +485,7 @@ export function mapProfileRowToApp(row: Database['public']['Tables']['profiles']
     email: row.email,
     role_title: row.role_title,
     location: row.location,
+    zip_code: row.zip_code,
     linkedin_url: row.linkedin_url,
     phone_number: row.phone_number,
     approved_status: row.approved_status,

@@ -24,6 +24,7 @@ export type Profile = {
   email: string
   role_title?: string | null
   location?: string | null
+  zip_code?: string | null
   linkedin_url?: string | null
   phone_number?: string | null
   approved_status: boolean

@@ -38,6 +38,37 @@ const PT = (doc: jsPDF) => ({
   h: doc.internal.pageSize.getHeight(),
 })
 
+/**
+ * ASCII hyphen rather than U+2022. jsPDF writes standard-font text as raw UTF-8 rather than
+ * WinAnsi, so a real bullet glyph extracts as U+FFFD — every bullet line then starts with a
+ * garbage character in the text an ATS actually reads. Verified with `pdftotext`.
+ */
+const BULLET = '- '
+
+/**
+ * Leading used between wrapped lines *within* one bullet or skill line, as opposed to the
+ * looser `lh()` gap that separates entries. Text extractors infer paragraph boundaries from
+ * relative line spacing, so uniform leading made every wrapped line read as its own
+ * paragraph and split single sentences in the parsed output. Verified against `pdftotext`:
+ * 1.15x still split, 1.1x holds the sentence together.
+ */
+const WRAP_LH = (size: number) => Math.round(size * 1.1)
+
+/**
+ * jsPDF's built-in fonts are WinAnsi-encoded, so characters outside that set extract
+ * unreliably. Model output routinely contains curly quotes, en/em dashes and ellipses;
+ * folding them to ASCII keeps extracted text byte-identical to what a reader sees.
+ */
+const asciiFold = (value: string): string =>
+  (value ?? '')
+    .replace(/[‘’‚‛]/g, "'")
+    .replace(/[“”„‟]/g, '"')
+    .replace(/[–—―]/g, '-')
+    .replace(/…/g, '...')
+    .replace(/[\u00A0\u2007\u2009\u202F]/g, ' ')
+    .replace(/[•‣◦⁃]/g, '-')
+    .replace(/[\u200B\uFEFF]/g, '')
+
 function ensureY(doc: jsPDF, y: number, need: number, margin: number, foot: number): number {
   const { h } = PT(doc)
   if (y + need > h - foot) {
@@ -50,8 +81,47 @@ function ensureY(doc: jsPDF, y: number, need: number, margin: number, foot: numb
 /**
  * One-page–friendly resume PDF (mirrors DOCX section order: summary, skills, experience, education).
  */
-export function buildResumePdfBlob(input: ResumePdfInput): Blob {
+export function buildResumePdfBlob(raw: ResumePdfInput): Blob {
+  const input: ResumePdfInput = {
+    ...raw,
+    fullName: asciiFold(raw.fullName),
+    titleLine: asciiFold(raw.titleLine),
+    locationLine: asciiFold(raw.locationLine),
+    contactLine: asciiFold(raw.contactLine),
+    summary: asciiFold(raw.summary),
+    displaySkills: raw.displaySkills.map(asciiFold),
+    workHistory: raw.workHistory.map((job) => ({
+      ...job,
+      title: asciiFold(job.title),
+      dateRange: asciiFold(job.dateRange),
+      company: asciiFold(job.company),
+      companyMeta: asciiFold(job.companyMeta),
+      bullets: job.bullets.map(asciiFold),
+    })),
+    education: raw.education.map((edu) => ({
+      headline: asciiFold(edu.headline),
+      meta: asciiFold(edu.meta),
+    })),
+  }
+
   const doc = new jsPDF({ unit: 'pt', format: 'letter' })
+
+  // Document properties: several ATS checkers read these, and a PDF with no title is
+  // reported as an untitled/unstructured document.
+  doc.setProperties({
+    title: [input.fullName, input.titleLine].filter(Boolean).join(' - ') || 'Resume',
+    author: input.fullName || 'Candidate',
+    subject: input.titleLine || 'Resume',
+    // Skill lines arrive as "Category: a, b, c" — keep the values, drop the category label.
+    keywords: input.displaySkills
+      .map((line) => (line.includes(':') ? line.slice(line.indexOf(':') + 1) : line).trim())
+      .filter(Boolean)
+      .join(', ')
+      .slice(0, 900),
+    creator: 'Resume Generator',
+  })
+  doc.setLanguage('en-US')
+
   const { w } = PT(doc)
   const M = 48
   const foot = 44
@@ -86,7 +156,7 @@ export function buildResumePdfBlob(input: ResumePdfInput): Blob {
   }
 
   const renderSummary = (x: number, maxW: number) => {
-    addSectionDivider('SUMMARY')
+    addSectionDivider('PROFESSIONAL SUMMARY')
     doc.setFont(theme.font, 'normal')
     doc.setFontSize(bodyFont)
     doc.setTextColor(...theme.text)
@@ -102,22 +172,29 @@ export function buildResumePdfBlob(input: ResumePdfInput): Blob {
   }
 
   const renderSkills = (x: number, maxW: number) => {
+    // An empty list previously still drew the heading and its divider, producing a section
+    // that reads as a rendering failure. Emit nothing at all when there is nothing to list.
+    if (input.displaySkills.every((line) => !line.trim())) return
     addSectionDivider('TECHNICAL SKILLS')
+    doc.setFont(theme.font, 'normal')
     doc.setFontSize(bodyFontTight)
     doc.setTextColor(...theme.text)
+    const markerW = doc.getTextWidth(BULLET)
     for (const skillLine of input.displaySkills) {
-      const lines = doc.splitTextToSize(`• ${skillLine}`, maxW - 12)
+      const lines = doc.splitTextToSize(skillLine, maxW - 12 - markerW)
       for (let i = 0; i < lines.length; i++) {
         y = ensureY(doc, y, lh(bodyFontTight), M, foot)
-        doc.text(lines[i] ?? '', x + (i === 0 ? 0 : 12), y)
-        y += lh(bodyFontTight)
+        if (i === 0) doc.text(`${BULLET}${lines[0] ?? ''}`, x, y)
+        else doc.text(lines[i] ?? '', x + markerW, y)
+        // Same intra-entry tightening as experience bullets — see renderExperience.
+        y += i === lines.length - 1 ? lh(bodyFontTight) : WRAP_LH(bodyFontTight)
       }
     }
     y += 12
   }
 
   const renderExperience = (x: number, maxW: number) => {
-    addSectionDivider('EXPERIENCE')
+    addSectionDivider('WORK EXPERIENCE')
     for (const job of input.workHistory) {
       y = ensureY(doc, y, lh(11) * 3, M, foot)
       doc.setFont(theme.font, 'bold')
@@ -143,17 +220,27 @@ export function buildResumePdfBlob(input: ResumePdfInput): Blob {
       y += lh(bodyFont)
 
       doc.setTextColor(...theme.text)
+      doc.setFont(theme.font, 'normal')
+      doc.setFontSize(bodyFontTight)
+      const markerW = doc.getTextWidth(BULLET)
       for (const bullet of job.bullets) {
         const trimmed = bullet.trim()
         if (!trimmed) continue
-        const wrapped = doc.splitTextToSize(trimmed, maxW - 18)
+        const wrapped = doc.splitTextToSize(trimmed, maxW - 18 - markerW)
         for (let i = 0; i < wrapped.length; i++) {
           y = ensureY(doc, y, lh(bodyFontTight), M, foot)
           doc.setFont(theme.font, 'normal')
           doc.setFontSize(bodyFontTight)
-          if (i === 0) doc.text('•', x + 6, y)
-          doc.text(wrapped[i] ?? '', x + 16, y)
-          y += lh(bodyFontTight)
+          // The marker is drawn as part of the first line's own string rather than as a
+          // separately positioned glyph, and every wrapped line shares one left edge at
+          // `x + 6 + markerW`. A changing left edge mid-bullet reads to text extractors as a
+          // new paragraph, which split single sentences across blank lines.
+          if (i === 0) doc.text(`${BULLET}${wrapped[0] ?? ''}`, x + 6, y)
+          else doc.text(wrapped[i] ?? '', x + 6 + markerW, y)
+          // Continuation lines sit tighter than the gap between bullets. Extractors infer
+          // paragraph breaks from leading, so uniform spacing made every wrapped line read
+          // as its own paragraph and split single sentences in the parsed text.
+          y += i === wrapped.length - 1 ? lh(bodyFontTight) : WRAP_LH(bodyFontTight)
         }
       }
       y += 8
@@ -187,7 +274,10 @@ export function buildResumePdfBlob(input: ResumePdfInput): Blob {
   const safeName = input.fullName || 'Candidate'
 
   if (headerLayout === 'split') {
-    // Left: name + title; Right: location + contact
+    // Asymmetric header: name/title flush left, location/contact flush right — but each on
+    // its own baseline rather than in a parallel right-hand column. Two text blocks sharing
+    // a vertical band is what makes a PDF extract as two columns, which interleaves the
+    // contact details into the name and loses them.
     doc.setFont(theme.font, 'bold')
     doc.setFontSize(22)
     doc.setTextColor(...theme.text)
@@ -199,26 +289,24 @@ export function buildResumePdfBlob(input: ResumePdfInput): Blob {
       doc.setFontSize(11.5)
       doc.setTextColor(...theme.mutedText)
       doc.text(input.titleLine, M, y)
+      y += lh(11.5)
     }
 
-    // Right column starts at top (same first line y - lh(22))
-    const yTop = M
-    let yR = yTop
     doc.setFont(theme.font, 'normal')
     doc.setFontSize(10.5)
     doc.setTextColor(...theme.mutedText)
-    const rightMaxW = Math.max(140, Math.round(bodyW * 0.45))
     const rightX = w - M
-    const rightLines: string[] = []
-    if (input.locationLine) rightLines.push(...doc.splitTextToSize(input.locationLine, rightMaxW))
-    if (input.contactLine) rightLines.push(...doc.splitTextToSize(input.contactLine, rightMaxW))
-    for (const line of rightLines) {
-      doc.text(line, rightX, yR, { align: 'right' })
-      yR += lh(10.5)
+    if (input.locationLine) {
+      y = ensureY(doc, y, lh(10.5), M, foot)
+      doc.text(input.locationLine, rightX, y, { align: 'right' })
+      y += lh(10.5)
     }
-
-    // Ensure y advances past whichever column is taller
-    y = Math.max(y, yR)
+    if (input.contactLine) {
+      // Kept on one line so an email or phone number is never split across a wrap point.
+      y = ensureY(doc, y, lh(10.5), M, foot)
+      doc.text(input.contactLine, rightX, y, { align: 'right' })
+      y += lh(10.5)
+    }
   } else {
     const align: 'center' | 'left' | 'right' =
       headerLayout === 'left' ? 'left' : headerLayout === 'right' ? 'right' : 'center'
